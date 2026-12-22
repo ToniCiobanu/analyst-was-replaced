@@ -23,6 +23,8 @@ button:disabled { cursor: default; }
 .purse { position: absolute; right: 14px; top: 10px; text-align: right; font: 600 14px/1.35 var(--mono); color: #14221c; font-variant-numeric: tabular-nums; }
 .purse i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--gold); border: 2px solid #a87412; margin-right: 5px; vertical-align: -1px; }
 .purse small { display: block; font-weight: 400; font-size: 11.5px; opacity: .85; }
+.sound { position: absolute; right: 100px; top: 8px; width: 28px; height: 28px; padding: 4px; border-radius: 4px; color: #14221c; } .dark-sky .sound { color: #f3eee2; } .sound:hover { background: rgba(128,128,128,.25); }
+.sound svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .sound .horn { fill: currentColor; stroke-linejoin: round; }
 .legend { position: absolute; left: 14px; top: 58px; display: flex; flex-direction: column; gap: 3px; color: #14221c; font: 600 12px/1.3 var(--mono); pointer-events: none; }
 .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; border: 2px solid currentColor; border-radius: 2px; }
 .legend .goal { border-color: #5a3a06; background: #ffd24a; } .legend .mine { background: #fff; border-color: #14221c; } .legend .good { background: #fff3c4; border-color: #8a6246; } .legend .bad { background: #e0301e; border-color: #7a1409; } .legend .miss, .legend .ghost { border-style: dashed; background: none; } .legend .bar { background: #e8b235; border-color: #a87412; }

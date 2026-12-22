@@ -96,6 +96,7 @@ class Tab {
     else if (m.cmd === 'hint') { game.hint(id); this.refresh(); }
     else if (m.cmd === 'reveal') { game.reveal(id); this.refresh(); }
     else if (m.cmd === 'shop') { game.shop(m.id); this.refresh(); }
+    else if (m.cmd === 'sound') game.sound(m.on);
     else if (m.cmd === 'weed') { if (game.weed(m.id)) { this.show({ level: m.id }); this.enter(); } }
     else if (m.cmd === 'sandbox') this.sandbox(m.lang);
     else if (m.cmd === 'reset') {
