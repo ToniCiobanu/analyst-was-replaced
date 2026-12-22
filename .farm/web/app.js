@@ -50,6 +50,9 @@ function mark(r) {
   monaco.editor.setModelMarkers(model, 'farm', [{ startLineNumber: n, endLineNumber: n, startColumn: a, endColumn: Math.max(model.getLineMaxColumn(n), a + 1), message: r.message.replace(/\*\*|`/g, ''), severity: monaco.MarkerSeverity.Error, source: 'Farm' }]);
 }
 
+// Typing here also lets the farm next door make sounds.
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { const s = frame.contentWindow.Sound; if (s) s.wake(); }, true);
+
 const dark = matchMedia('(prefers-color-scheme: dark)');
 require.config({ paths: { vs: '/vs' } });
 require(['vs/editor/editor.main'], () => {

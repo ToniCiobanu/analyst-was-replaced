@@ -38,6 +38,12 @@ function drawTop() {
   document.body.classList.toggle('dark-sky', S.wear.sky === 'night' || S.wear.sky === 'dusk');
   $('nav').innerHTML = Object.entries(TABS).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${n}${k === 'map' && S.weeds.length ? ` (${S.weeds.length} weedy)` : ''}</button>`).join('');
 }
+function drawSound() { const b = $('.sound'), on = S.sound !== false; Sound.set(on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', 'Sound'); b.title = on ? 'Sound is on' : 'Sound is off'; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M3 9v6h4l5 5V4L7 9z"/><path d="${on ? 'M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' : 'M16 9l6 6M22 9l-6 6'}"/></svg>`; }
+// What a finished flight sounds like. Tiles make their own sounds on the way, in farm.js.
+function hear(r) {
+  if (r.phase === 'solved') Sound.play('win', { stars: r.stars, coins: r.coins, boss: S.level.boss, opened: r.opened && r.opened.length > 0, weeded: r.weeded, finale: r.finale });
+  else Sound.play(r.phase === 'error' ? 'error' : r.sandbox ? 'landed' : 'miss');
+}
 function draw() { if (!S) return; drawTop(); drawTask(); drawPage(); }
 
 // ------------------------------------------------------------------ the scene: goal, live preview, result
@@ -124,25 +130,31 @@ function drawPage() {   // leave the lesson alone if nothing on it changed, so a
 // ------------------------------------------------------------------ input
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; draw(); $('main').scrollTop = 0; $(`[data-tab=${tab}]`).focus(); } else if (d.open) send('open', { id: d.open });
+  if (d.tab) { tab = d.tab; Sound.play('tab'); draw(); $('main').scrollTop = 0; $(`[data-tab=${tab}]`).focus(); } else if (d.open) { Sound.play('open'); send('open', { id: d.open }); }
   else if (d.show) { show = +d.show; drawPage(); } else if (d.pick) { picked = picked === +d.pick ? null : +d.pick; drawStrip(); if (R) R.stale = true; drawScene(); }
-  else if (d.weed) send('weed', { id: d.weed }); else if (d.shop) send('shop', { id: d.shop }); else if (d.sandbox) send('sandbox', { lang: d.sandbox });
-  else if (d.do === 'learn') { peek = true; drawPage(); } else if (d.do) send(d.do);
+  else if (d.weed) { Sound.play('open'); send('weed', { id: d.weed }); } else if (d.shop) send('shop', { id: d.shop }); else if (d.sandbox) send('sandbox', { lang: d.sandbox });
+  else if (d.do === 'learn') { peek = true; drawPage(); } else if (d.do === 'sound') { S.sound = S.sound === false; drawSound(); Sound.play('hint'); send('sound', { on: S.sound }); } else if (d.do) send(d.do);
 });
 document.addEventListener('input', e => { if (e.target.type === 'search') { query = e.target.value; drawPage(); const i = $('input[type=search]'); i.focus(); i.setSelectionRange(query.length, query.length); } });
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); send('run'); } });   // saving works from here too
 document.addEventListener('keydown', e => { if (e.target.dataset && e.target.dataset.tab && /Arrow(Left|Right)/.test(e.key)) { const k = Object.keys(TABS); tab = k[(k.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : k.length - 1)) % k.length]; draw(); $(`[data-tab=${tab}]`).focus(); } });
 
+// Hints and the shop answer with a new state, so listen for what's different in it.
+function changed(was) {
+  if (S.owned.length > was.owned.length) Sound.play('buy'); else if (Object.keys(S.wearIds).some(k => S.wearIds[k] !== was.wearIds[k])) Sound.play('wear');
+  if (S.level.id === was.level.id && !flying) { if (S.level.solution && !was.level.solution) Sound.play('reveal'); else if (S.level.hints.length > was.level.hints.length) Sound.play('hint'); }
+}
+
 let stamp = 0;
 addEventListener('message', ({ data: m }) => {
-  if (m.type === 'state') { S = m.state; Farm.state(S); draw(); }
+  if (m.type === 'state') { const was = S; S = m.state; Farm.state(S); drawSound(); draw(); if (was) changed(was); }
   else if (m.type === 'farm') { Farm.load(m); if (S) { draw(); drawScene(true); } }
   else if (m.type === 'level') { R = null; lesson = null; replay = null; pulse = null; picked = null; show = 0; flying = false; tab = 'watch'; peek = false; liveKey = ''; Farm.reset(); $('.boards').innerHTML = ''; legend([]); draw(); drawStrip(); $('main').scrollTop = 0; }
   else if (m.type === 'lesson') { if (!S || m.id !== S.level.id) return; lesson = m; draw(); drawScene(true); drawStrip(); }
-  else if (m.type === 'pulse') { if (!S || m.id !== S.level.id) return; if (!m.pulse) { if (pulse) { pulse.stale = true; pulse.match = false; drawStrip(); drawTask(); } return; } const was = pulse; pulse = m.pulse; if (was && picked !== null && !pulse.steps[picked]) picked = null; if (!m.keep && R) R.stale = true; drawStrip(); drawTask(); if (!R || R.stale) drawScene(); }
+  else if (m.type === 'pulse') { if (!S || m.id !== S.level.id) return; if (!m.pulse) { if (pulse) { pulse.stale = true; pulse.match = false; drawStrip(); drawTask(); } return; } const was = pulse; pulse = m.pulse; if (pulse.match && !(was && was.match) && !m.keep) Sound.play('match'); if (was && picked !== null && !pulse.steps[picked]) picked = null; if (!m.keep && R) R.stale = true; drawStrip(); drawTask(); if (!R || R.stale) drawScene(); }
   else if (m.type === 'edited') { if (R && !flying && !R.stale) { R.stale = true; drawTask(); drawScene(true); } }
-  else if (m.type === 'flying') { flying = true; R = null; if (S) drawTask(); }
-  else if (m.type === 'result') { flying = false; R = { ...m.result, stamp: ++stamp }; replay = null; picked = null; tab = m.quiet ? tab : 'code'; draw(); drawStrip(); drawScene(m.quiet); if (!m.quiet) $('main').scrollTop = 0; }
+  else if (m.type === 'flying') { flying = true; R = null; Sound.play('takeoff'); if (S) drawTask(); }
+  else if (m.type === 'result') { flying = false; R = { ...m.result, stamp: ++stamp }; replay = null; picked = null; tab = m.quiet ? tab : 'code'; draw(); drawStrip(); drawScene(m.quiet); if (!m.quiet) { $('main').scrollTop = 0; const r = R; Farm.afterLanding(() => hear(r)); } }
   else if (m.type === 'replay') { if (!R) return; replay = { ...m.replay, stamp: ++stamp }; if (tab === 'code') drawPage(); }
   else if (m.type === 'tab') { tab = m.tab; draw(); }
   else if (m.type === 'broken') { $('main').innerHTML = `<h2>The farm's data didn't load</h2><p>${esc(m.message)}</p><p>Rebuild it from a terminal in this folder: <code>python3 .farm/tools/build_data.py</code></p>`; }

@@ -14,6 +14,7 @@ Run these from the game folder:
 
 - **Levels** are plain text in `extension/levels/`. Copy an existing one to add your own.
 - **Lessons** (the "Watch how" animations) are drawn from each level's example and saved in `extension/lessons/`. If you change a level, the game redraws its lesson each time you open it, which takes a moment. Redraw the lessons to make them instant again.
+- **Sounds** are in `extension/media/sound.js`, made in code. There are no audio files.
 - **The World 7 pictures** are in `extension/media/pictures.js`. Their numbers come from `extension/facts.json`, which `tools/facts.R` writes.
 
 ## The browser version

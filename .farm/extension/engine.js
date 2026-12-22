@@ -488,6 +488,7 @@ class Game {
     else this.save.wear[it.kind] = this.save.wear[it.kind] === id ? null : id;
     this.persist();
   }
+  sound(on) { this.pull(); this.save.sound = !!on; this.persist(); }
   known() { const ok = new Set(); for (const l of this.levels) if (this.isSolved(l.id) || (this.isOpen(l) && l.id === this.save.current)) l.cards.forEach(c => ok.add(l.lang + ':' + c)); return ok; }
   async farmTables() {
     const p = await this.runner.sql('SELECT * FROM plots ORDER BY plot_id', 'a');
@@ -499,7 +500,7 @@ class Game {
     this.pull();
     const s = this.save, cur = this.level(s.current) || this.levels[0], known = this.known(), used = s.hints[cur.id] || 0, weeds = this.weeds();
     return {
-      coins: s.coins, owned: s.owned, wear: Object.fromEntries(['paint', 'hat', 'sky'].map(k => { const it = SHOP.find(x => x.id === s.wear[k]); return [k, it ? it.value : null]; })), wearIds: s.wear, shop: SHOP, weeds, weeding: s.weeding,
+      coins: s.coins, sound: s.sound !== false, owned: s.owned, wear: Object.fromEntries(['paint', 'hat', 'sky'].map(k => { const it = SHOP.find(x => x.id === s.wear[k]); return [k, it ? it.value : null]; })), wearIds: s.wear, shop: SHOP, weeds, weeding: s.weeding,
       solvedCount: Object.keys(s.solved).length, total: this.levels.length,
       worlds: this.worlds.map(w => ({ n: w.n, name: w.name, lang: w.lang, blurb: w.blurb, sprint: w.sprint, open: this.worldOpen(w), needs: w.needs.map(id => this.world(this.level(id).world).name), levels: w.levels.map(l => ({ id: l.id, title: l.title, boss: !!l.boss, open: this.isOpen(l), stars: s.solved[l.id] ? s.solved[l.id].stars : 0, weeds: weeds.includes(l.id) })) })),
       level: { id: cur.id, title: cur.title, world: cur.world, lang: cur.lang, view: cur.view, boss: !!cur.boss, learn: cur.learn, example: cur.example, mission: cur.mission, cards: cur.cards, hints: cur.hints.slice(0, used), hintsLeft: Math.max(0, cur.hints.length - used), canReveal: this.canReveal(cur.id) && used < 99, tries: s.tries[cur.id] || 0, solution: used >= 99 ? cur.solution : null, solved: this.isSolved(cur.id), next: (this.next(cur.id) || {}).id || null },

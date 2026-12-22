@@ -3,11 +3,11 @@
 window.Farm = (() => {
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = s => document.querySelector(s), nice = v => typeof v === 'number' && !Number.isInteger(v) ? String(+v.toPrecision(7)) : typeof v === 'string' ? v.replace(/[T ]00:00:00(\.0+)?$/, '') : v;
-$('#app').innerHTML = `<div class="scene"><canvas aria-label="The farm"></canvas><div class="boards"></div><div class="sign"></div><div class="purse"></div><div class="legend"></div><div class="strip-live"></div><div class="tip" hidden></div></div>
+$('#app').innerHTML = `<div class="scene"><canvas aria-label="The farm"></canvas><div class="boards"></div><div class="sign"></div><div class="purse"></div><button class="sound" data-do="sound"></button><div class="legend"></div><div class="strip-live"></div><div class="tip" hidden></div></div>
 <div class="task"></div><nav role="tablist"></nav><main tabindex="-1"></main>`;
 const cv = $('.scene canvas'), g = cv.getContext('2d');
 const FOOT = 46;   // the live query strip covers this much at the bottom
-let W = 0, H = 0, TW = 60, ox = 0, oy = 0, dpr = 1, marks = {}, flight = null, scene = 'field', bars = null, bits = [], S = null, farm = null, goal = null, spot = null, still = document.createElement('canvas'), dirty = true;
+let W = 0, H = 0, TW = 60, ox = 0, oy = 0, dpr = 1, marks = {}, flight = null, scene = 'field', bars = null, bits = [], S = null, farm = null, goal = null, spot = null, landed = null, still = document.createElement('canvas'), dirty = true;
 const drone = { x: 5.5, y: 4.5, z: 0, px: 0, py: 0 };
 const SOIL = { clay: ['#b0623f', '#96502f'], loam: ['#77533b', '#5f402c'], sand: ['#dcbb85', '#c5a26a'] };
 const SKY = { day: ['#bfe0dc', '#e6efd9'], dusk: ['#4a3d6b', '#d98a62'], night: ['#121a33', '#2a3a5e'], snow: ['#c9d6e0', '#eef3f6'] };
@@ -121,12 +121,12 @@ function frame(now) {
 }
 function step(now) {
   const f = flight, e = Math.max(0, (now - f.t) / f.per), i = Math.floor(e);
-  while (f.done < Math.min(i + 1, f.stops.length) && (e - f.done >= .55 || f.done < i)) { const s = f.stops[f.done++]; marks[s.id] = { kind: s.kind, t: now }; dirty = true; }
-  if (i >= f.stops.length) { for (const id of f.missing) marks[id] = { kind: 'missed', t: now }; dirty = true; flight = null; if (f.ok) cheer(); return; }
+  while (f.done < Math.min(i + 1, f.stops.length) && (e - f.done >= .55 || f.done < i)) { const s = f.stops[f.done++]; marks[s.id] = { kind: s.kind, t: now }; dirty = true; Sound.play(s.kind === 'bad' ? 'wrong' : 'harvest', f.done / f.stops.length); }
+  if (i >= f.stops.length) { for (const id of f.missing) marks[id] = { kind: 'missed', t: now }; dirty = true; flight = null; if (f.ok) cheer(); const then = landed; landed = null; if (then) then(); return; }
   const to = f.stops[i], from = i ? f.stops[i - 1] : f.from, t = Math.min(1, (e - i) / .55), k = t * t * (3 - 2 * t); drone.x = from.x + (to.x - from.x) * k; drone.y = from.y + (to.y - from.y) * k;
 }
 function cheer() { if (calm) return; for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, v = 60 + Math.random() * 130; bits.push({ x: W / 2, y: H * .4, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, f: ['#fbc92f', '#ef7d2d', '#5fa052', '#dd3f2c', '#fff3c4'][i % 5], t: performance.now() }); } }
-function rest() { scene = 'field'; marks = {}; flight = null; bars = null; spot = null; dirty = true; }
+function rest() { scene = 'field'; marks = {}; flight = null; landed = null; bars = null; spot = null; dirty = true; }
 
 const month = k => k.every(x => /^\d{4}-\d\d-01$/.test(x)) ? k.map(x => 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+x.slice(5, 7) - 1]) : k;
 function asBars(t, col) {   // first column names the bars, the first number column is their height
@@ -158,6 +158,7 @@ return {
     if (calm || quiet || !stops.length) { stops.forEach(s => { marks[s.id] = { kind: s.kind, t: -1e4 }; }); miss.forEach(id => { marks[id] = { kind: 'missed', t: 0 }; }); if (stops.length) { const l = stops[stops.length - 1]; drone.x = l.x; drone.y = l.y; } if (ok && !quiet) cheer(); }
     else flight = { stops, missing: miss, t: now, per: Math.max(24, Math.min(300, 3400 / stops.length)), done: 0, from: { x: drone.x, y: drone.y }, ok };
   },
+  afterLanding(fn) { if (flight) landed = fn; else fn(); },   // right away if nothing is in the air
   start() { size(); requestAnimationFrame(frame); },
 };
 })();

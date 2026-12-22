@@ -155,12 +155,13 @@ function start(context, { folder, own }, bar) {
       else if (m.cmd === 'hint') { game.hint(id); refresh(); }
       else if (m.cmd === 'reveal') { game.reveal(id); refresh(); }
       else if (m.cmd === 'shop') { game.shop(m.id); refresh(); }
+      else if (m.cmd === 'sound') game.sound(m.on);
       else if (m.cmd === 'weed') { const f = game.weed(m.id); if (f) { enter(); await reload(f); } }
       else if (m.cmd === 'sandbox') sandbox(m.lang);
     });
     web.html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: ${web.cspSource}; style-src ${web.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'">
-<link rel="stylesheet" href="${uri('game.css')}"><title>The Farm</title></head><body><div id="app"></div>${['farm', 'player', 'pictures', 'game'].map(f => `<script nonce="${nonce}" src="${uri(f + '.js')}"></script>`).join('')}</body></html>`;
+<link rel="stylesheet" href="${uri('game.css')}"><title>The Farm</title></head><body><div id="app"></div>${['sound', 'farm', 'player', 'pictures', 'game'].map(f => `<script nonce="${nonce}" src="${uri(f + '.js')}"></script>`).join('')}</body></html>`;
   }
   // Show a file we just rewrote on disk, even if the editor held an older copy.
   async function reload(file) {
