@@ -1,0 +1,91 @@
+customer_id,name,city,email,joined_on,referred_by
+1,Zola Ng,Guelph,zola.ng@farmmail.ca,2026-06-13,
+2,Sami Joshi,Barrie,sami.joshi@farmmail.ca,2026-04-04,
+3,Omar Imani,London,omar.imani@gmail.com,2026-01-02,
+4,Boaz Quill,Barrie,  boaz.quill@farmmail.ca,2026-01-29,
+5,Gita Quill,Hamilton,gita.quill@outlook.com,2026-01-30,
+6,Eli Imani,Waterloo,Eli.Imani@farmmail.ca ,2026-07-07,
+7,Zeke Ng,Waterloo,Zeke.Ng@outlook.com ,2026-04-03,
+8,Uma Lund,Guelph,Uma.Lund@yahoo.ca,2026-02-28,
+9,Sana Pike,London,Sana.Pike@outlook.com ,2026-06-05,
+10,Iris Imani,Barrie,Iris.Imani@gmail.com,2026-01-11,1
+11,Xan Dunn,Guelph,xan.dunn@gmail.com,2026-03-11,5
+12,Jude Kerr,Guelph,JUDE.KERR@FARMMAIL.CA,2026-02-02,
+13,Remy Marsh,Hamilton,Remy.Marsh@gmail.com ,2026-02-21,
+14,Zeke Imani,Toronto,zeke.imani@farmmail.ca,2026-06-05,
+15,Otis Ng,Waterloo,OTIS.NG@YAHOO.CA,2026-04-04,4
+16,Lena Birch,Barrie,Lena.Birch@outlook.com ,2026-06-23,
+17,Ada Gale,Guelph,  ada.gale@gmail.com,2026-03-09,8
+18,Kofi Reyes,Hamilton,KOFI.REYES@YAHOO.CA,2026-07-01,
+19,Ada Voss,Hamilton,Ada.Voss@yahoo.ca,2026-02-15,
+20,Yusuf Young,Waterloo,yusuf.young@gmail.com,2026-06-04,19
+21,Pia Quill,London,Pia.Quill@gmail.com,2026-01-12,
+22,Pia Cole,Toronto,Pia.Cole@gmail.com,2026-02-28,
+23,Dov Dunn,Waterloo,Dov.Dunn@gmail.com,2026-05-02,
+24,Finn Zhao,Waterloo,FINN.ZHAO@YAHOO.CA,2026-07-13,
+25,Kofi Tran,Barrie,kofi.tran@outlook.com,2026-02-05,
+26,Ada Reyes,London,ada.reyes@yahoo.ca,2026-02-19,
+27,Gita Zhao,Guelph,Gita.Zhao@farmmail.ca,2026-07-01,19
+28,Tess Hart,Waterloo,tess.hart@farmmail.ca,2026-07-12,
+29,Nell Pike,Hamilton,NELL.PIKE@GMAIL.COM,2026-05-30,
+30,Dara Zhao,Hamilton,DARA.ZHAO@YAHOO.CA,2026-04-25,
+31,Xan Okafor,Hamilton,xan.okafor@gmail.com,2026-05-03,4
+32,Finn Hart,Waterloo,finn.hart@gmail.com,2026-06-26,
+33,Sami Tran,London,sami.tran@yahoo.ca,2026-01-02,
+34,Ada Joshi,London,  ada.joshi@yahoo.ca,2026-02-07,
+35,Theo Pike,Guelph,Theo.Pike@gmail.com,2026-04-25,
+36,Yusuf Okafor,Waterloo,  yusuf.okafor@farmmail.ca,2026-04-22,
+37,Omar Webb,Barrie,OMAR.WEBB@FARMMAIL.CA,2026-06-09,12
+38,Iris Ek,Hamilton,IRIS.EK@OUTLOOK.COM,2026-02-23,
+39,Cleo Alder,London,Cleo.Alder@gmail.com,2026-05-28,
+40,Gus Birch,Toronto,  gus.birch@yahoo.ca,2026-05-16,
+41,Kaya Webb,London,kaya.webb@gmail.com,2026-01-15,
+42,Gita Frost,London,gita.frost@gmail.com,2026-05-29,10
+43,Theo Dunn,Barrie,THEO.DUNN@OUTLOOK.COM,2026-03-16,
+44,Nell Alder,London,  nell.alder@outlook.com,2026-01-03,
+45,Omar Ng,Barrie,OMAR.NG@FARMMAIL.CA,2026-01-01,
+46,Omar Tran,Waterloo,  omar.tran@yahoo.ca,2026-01-06,
+47,Faye Reyes,Waterloo,Faye.Reyes@yahoo.ca,2026-07-08,
+48,Kofi Alder,Hamilton,KOFI.ALDER@YAHOO.CA,2026-01-04,
+49,Vera Tran,Toronto,VERA.TRAN@FARMMAIL.CA,2026-01-26,
+50,Milo Ng,Barrie,  milo.ng@gmail.com,2026-01-14,7
+51,Rosa Dunn,Barrie,Rosa.Dunn@outlook.com,2026-01-16,46
+52,Zola Joshi,Hamilton,ZOLA.JOSHI@OUTLOOK.COM,2026-04-17,
+53,Omar Reyes,Guelph,omar.reyes@gmail.com,2026-07-10,
+54,Leif Tran,Toronto,leif.tran@gmail.com,2026-04-16,
+55,Milo Frost,London,  milo.frost@farmmail.ca,2026-06-28,
+56,Lena Alder,Barrie,lena.alder@farmmail.ca,2026-05-28,
+57,Finn Lund,Hamilton,FINN.LUND@GMAIL.COM,2026-02-03,
+58,Vera Birch,Hamilton,Vera.Birch@outlook.com ,2026-03-20,
+59,Kaya Marsh,Barrie,Kaya.Marsh@yahoo.ca ,2026-05-06,
+60,Yusuf Hart,Guelph,  yusuf.hart@gmail.com,2026-03-14,
+61,Uma Young,Waterloo,uma.young@yahoo.ca,2026-05-09,
+62,Gita Usher,Waterloo,GITA.USHER@OUTLOOK.COM,2026-06-10,
+63,Bram Xu,Waterloo,BRAM.XU@GMAIL.COM,2026-01-01,
+64,Jude Okafor,Waterloo,Jude.Okafor@outlook.com,2026-06-02,
+65,Uma Cole,London,uma.cole@gmail.com,2026-04-21,
+66,Ivo Tran,Hamilton,ivo.tran@farmmail.ca,2026-01-18,
+67,Otis Birch,London,  otis.birch@yahoo.ca,2026-06-01,
+68,Bram Webb,Hamilton,  bram.webb@farmmail.ca,2026-07-15,61
+69,Una Ek,Toronto,UNA.EK@FARMMAIL.CA,2026-01-24,
+70,Quinn Usher,Guelph,Quinn.Usher@gmail.com ,2026-07-06,41
+71,Kaya Zhao,Guelph,Kaya.Zhao@gmail.com,2026-04-14,35
+72,Leif Lund,Waterloo,  leif.lund@yahoo.ca,2026-05-25,
+73,Pia Reyes,Barrie,  pia.reyes@outlook.com,2026-01-02,36
+74,Esme Hart,Barrie,Esme.Hart@farmmail.ca,2026-01-29,
+75,Uma Reyes,London,Uma.Reyes@gmail.com ,2026-01-03,63
+76,Esme Alder,London,Esme.Alder@farmmail.ca,2026-01-02,
+77,Anya Birch,Barrie,anya.birch@outlook.com,2026-03-08,24
+78,Leif Voss,Waterloo,  leif.voss@farmmail.ca,2026-04-19,
+79,Faye Hart,Guelph,  faye.hart@farmmail.ca,2026-01-27,17
+80,Gus Reyes,Barrie,Gus.Reyes@gmail.com ,2026-06-13,11
+81,Tess Ek,London,TESS.EK@GMAIL.COM,2026-01-23,
+82,Mina Reyes,Hamilton,Mina.Reyes@yahoo.ca,2026-06-15,73
+83,Cleo Tran,London,  cleo.tran@yahoo.ca,2026-04-28,
+84,Otis Lund,Guelph,Otis.Lund@yahoo.ca ,2026-05-03,54
+85,Kaya Hart,Toronto,KAYA.HART@GMAIL.COM,2026-02-25,
+86,Faye Tran,Guelph,faye.tran@outlook.com,2026-03-04,
+87,Quinn Lund,London,Quinn.Lund@yahoo.ca ,2026-03-01,
+88,June Young,Toronto,June.Young@gmail.com,2026-06-26,
+89,Gus Stone,Guelph,  gus.stone@farmmail.ca,2026-02-20,
+90,Ivo Stone,London,Ivo.Stone@gmail.com,2026-05-03,12

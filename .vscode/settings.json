@@ -1,0 +1,22 @@
+{
+  // Keeps the game's own files (which contain the answers) out of the way.
+  // Delete the "files.exclude" block if you want to edit levels.
+  "files.exclude": {
+    ".farm": true,
+    ".gitignore": true,
+    ".vscode": true,
+    "**/__pycache__": true
+  },
+  "files.watcherExclude": { "**/.farm/**": true },
+  "python.defaultInterpreterPath": "${workspaceFolder}/.farm/venv/bin/python",
+  "python.analysis.extraPaths": [".farm"],
+  "files.autoSave": "off",
+  "workbench.startupEditor": "none",
+  "editor.wordWrap": "on",
+  "editor.minimap.enabled": false,
+
+  // Keep other extensions quiet here, so the farm's own feedback is the only feedback.
+  "sqltools.codelensLanguages": [],
+  "sqltools.highlightQuery": false,
+  "r.lsp.diagnostics": false
+}

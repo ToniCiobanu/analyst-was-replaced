@@ -1,0 +1,470 @@
+@world 4 | observatory | The Observatory | sql
+@blurb Window functions: look at other rows without squashing them. The topic most analyst SQL tests are built on.
+@needs 3.15
+@sprint
+
+@@@ 4.01 share-of-the-silo | Share of the silo
+view: bars
+order: total_kg
+cards: OVER
+@@learn
+GROUP BY squashes rows. A **window function** does the maths and keeps every row. The word that makes it one is `OVER`.
+
+`SUM(total_kg) OVER ()` with empty brackets means "the sum over all rows", printed on each row. Divide by it and you have percent of total.
+@@example
+SELECT name, flights,
+       ROUND(100.0 * flights / SUM(flights) OVER (), 1) AS pct_of_flights
+FROM drones;
+@@mission
+Return `crop`, `total_kg` (1 decimal) and `pct` (that crop's percent of all kg harvested, 1 decimal). Biggest first.
+@@start
+WITH per_crop AS (
+  SELECT crop, SUM(kg) AS total_kg
+  FROM harvests
+  GROUP BY crop
+)
+SELECT
+FROM per_crop
+@@hint
+100.0 * total_kg / SUM(total_kg) OVER ()
+@@solution
+WITH per_crop AS (SELECT crop, SUM(kg) AS total_kg FROM harvests GROUP BY crop)
+SELECT crop, ROUND(total_kg, 1) AS total_kg, ROUND(100.0 * total_kg / SUM(total_kg) OVER (), 1) AS pct FROM per_crop ORDER BY total_kg DESC;
+@@must
+\bover\b :: Use a window: SUM(...) OVER ().
+
+@@@ 4.02 family-share | Share of the family
+view: table
+cards: PARTITION BY
+@@learn
+`PARTITION BY` splits the window into groups, and the maths restarts in each. Think of it as GROUP BY that doesn't squash.
+
+`AVG(kg) OVER (PARTITION BY crop)` puts the crop's own average on every harvest, so you can compare each row to its peers.
+@@example
+SELECT customer_id, city,
+       COUNT(*) OVER (PARTITION BY city) AS customers_in_city
+FROM customers;
+@@mission
+For each harvest over 100 kg, return `harvest_id`, `crop`, `kg` and `vs_crop_avg`: its kg minus the average kg of **all** harvests of that crop, 1 decimal.
+@@start
+WITH compared AS (
+  SELECT harvest_id, crop, kg,
+
+  FROM harvests
+)
+SELECT *
+FROM compared
+WHERE kg > 100;
+@@hint
+Do the window in the CTE and the filter after. A WHERE in the same query would run first and change the average.
+@@solution
+WITH compared AS (SELECT harvest_id, crop, kg, ROUND(kg - AVG(kg) OVER (PARTITION BY crop), 1) AS vs_crop_avg FROM harvests)
+SELECT * FROM compared WHERE kg > 100;
+@@wrong
+SELECT harvest_id, crop, kg, ROUND(kg - AVG(kg) OVER (PARTITION BY crop), 1) AS vs_crop_avg FROM harvests WHERE kg > 100;
+
+@@@ 4.03 podium | The podium
+view: table
+order: crop, rn
+cards: ROW_NUMBER
+@@learn
+**Top N per group** is the most asked SQL interview pattern. Three steps, always the same:
+
+1. `ROW_NUMBER() OVER (PARTITION BY group ORDER BY value DESC)` numbers the rows inside each group
+2. Put that in a CTE
+3. `WHERE rn <= 3` outside
+
+You can't filter on a window function in the same query's WHERE, because WHERE runs first.
+@@example
+WITH ranked AS (
+  SELECT city, name, joined_on,
+         ROW_NUMBER() OVER (PARTITION BY city ORDER BY joined_on, customer_id) AS rn
+  FROM customers
+)
+SELECT city, name, joined_on
+FROM ranked
+WHERE rn = 1;
+@@mission
+Return the 3 heaviest harvests of each crop: `crop`, `rn` (1, 2, 3), `harvest_id` and `kg`. Break ties with the lower `harvest_id`. Sort by crop, then rn.
+@@start
+WITH ranked AS (
+
+)
+SELECT
+FROM ranked
+@@hint
+ORDER BY kg DESC, harvest_id inside the OVER brackets.
+@@solution
+WITH ranked AS (SELECT crop, harvest_id, kg, ROW_NUMBER() OVER (PARTITION BY crop ORDER BY kg DESC, harvest_id) AS rn FROM harvests)
+SELECT crop, rn, harvest_id, kg FROM ranked WHERE rn <= 3 ORDER BY crop, rn;
+
+@@@ 4.04 photo-finish | Photo finish
+view: table
+cards: RANK, DENSE_RANK
+@@learn
+Three ranking functions, one difference: ties. For scores 90, 80, 80, 70:
+
+- `ROW_NUMBER` gives 1, 2, 3, 4 (picks a winner arbitrarily)
+- `RANK` gives 1, 2, 2, **4** (skips after a tie)
+- `DENSE_RANK` gives 1, 2, 2, **3** (no gap)
+
+"Second-highest salary" wants DENSE_RANK. If two people share the top salary, RANK has no 2 at all.
+@@example
+SELECT crop, days_to_harvest,
+       RANK() OVER (ORDER BY days_to_harvest) AS speed_rank
+FROM crops;
+@@show Three ways to rank a tie
+SELECT name, score,
+       ROW_NUMBER() OVER (ORDER BY score DESC) AS row_num,
+       RANK()       OVER (ORDER BY score DESC) AS rnk,
+       DENSE_RANK() OVER (ORDER BY score DESC) AS dense_rnk
+FROM (VALUES ('Ana', 90), ('Bo', 80), ('Cy', 80), ('Dee', 70)) AS race(name, score);
+@@mission
+Rank customers by how many orders they've placed. Return `customer_id`, `orders`, `rnk` (RANK) and `dense_rnk` (DENSE_RANK), most orders ranked 1. Customers with no orders don't appear.
+@@start
+WITH per_customer AS (
+  SELECT customer_id, COUNT(*) AS orders
+  FROM orders
+  GROUP BY customer_id
+)
+SELECT
+FROM per_customer
+@@hint
+Both functions use the same brackets: OVER (ORDER BY orders DESC).
+@@solution
+WITH per_customer AS (SELECT customer_id, COUNT(*) AS orders FROM orders GROUP BY customer_id)
+SELECT customer_id, orders, RANK() OVER (ORDER BY orders DESC) AS rnk, DENSE_RANK() OVER (ORDER BY orders DESC) AS dense_rnk FROM per_customer;
+
+@@@ 4.05 second-best | Second best
+view: table
+cards: QUALIFY, DENSE_RANK
+@@learn
+`QUALIFY` filters on a window function directly, so you can skip the CTE. It's to windows what HAVING is to groups.
+
+It works in DuckDB, Snowflake, BigQuery, Databricks and Teradata, all common at banks. It doesn't exist in Postgres, SQL Server or MySQL, so keep the CTE version in your pocket.
+@@example
+SELECT city, name, joined_on
+FROM customers
+QUALIFY ROW_NUMBER() OVER (PARTITION BY city ORDER BY joined_on DESC, customer_id) = 1;
+@@mission
+Return each drone's **second-heaviest** harvest: `drone_id`, `harvest_id` and `kg`. If harvests tie for second, return all of them.
+@@start
+SELECT drone_id, harvest_id, kg
+FROM harvests
+QUALIFY
+@@hint
+Ties count as the same place and shouldn't leave a gap. Which ranking function does that?
+@@solution
+SELECT drone_id, harvest_id, kg FROM harvests QUALIFY DENSE_RANK() OVER (PARTITION BY drone_id ORDER BY kg DESC) = 2;
+
+@@@ 4.06 month-over-month | Month over month
+view: bars
+order: month
+cards: LAG
+@@learn
+`LAG(x) OVER (ORDER BY month)` reads x from the **previous row**. `LEAD` reads the next one. Growth is then `(this - last) / last`.
+
+The first month has no previous row, so it's NULL. That's correct. Don't turn it into 0.
+@@example
+WITH weekly AS (
+  SELECT DATE_TRUNC('week', joined_on) AS week, COUNT(*) AS signups
+  FROM customers GROUP BY week
+)
+SELECT week, signups,
+       signups - LAG(signups) OVER (ORDER BY week) AS change
+FROM weekly
+ORDER BY week;
+@@mission
+Return `month`, `kg` (total harvested that month, 1 decimal) and `growth_pct` (percent change from the month before, 1 decimal), using `harvests`. Oldest first.
+@@start
+WITH monthly AS (
+
+)
+SELECT month,
+FROM monthly
+ORDER BY month;
+@@hint
+100.0 * (kg - LAG(kg) OVER (ORDER BY month)) / LAG(kg) OVER (ORDER BY month)
+@@solution
+WITH monthly AS (SELECT DATE_TRUNC('month', harvested_on) AS month, SUM(kg) AS kg FROM harvests GROUP BY month)
+SELECT month, ROUND(kg, 1) AS kg, ROUND(100.0 * (kg - LAG(kg) OVER (ORDER BY month)) / LAG(kg) OVER (ORDER BY month), 1) AS growth_pct FROM monthly ORDER BY month;
+
+@@@ 4.07 filling-up | Filling up the silo
+view: bars
+order: month
+cards: OVER
+@@learn
+Put an `ORDER BY` inside `OVER` with a SUM, and it becomes a **running total**: everything up to and including this row.
+
+Quiet detail: the default frame is RANGE, which lumps tied values together. If your ORDER BY column has duplicates, write `ROWS UNBOUNDED PRECEDING` to go strictly row by row.
+@@example
+SELECT customer_id, joined_on,
+       COUNT(*) OVER (ORDER BY joined_on, customer_id) AS customers_so_far
+FROM customers
+ORDER BY joined_on, customer_id;
+@@mission
+Return `month`, `kg` (harvested that month) and `silo_kg` (total harvested so far, including that month), both 1 decimal. Oldest first.
+@@start
+WITH monthly AS (
+
+)
+SELECT
+@@hint
+SUM(kg) OVER (ORDER BY month)
+@@solution
+WITH monthly AS (SELECT DATE_TRUNC('month', harvested_on) AS month, SUM(kg) AS kg FROM harvests GROUP BY month)
+SELECT month, ROUND(kg, 1) AS kg, ROUND(SUM(kg) OVER (ORDER BY month), 1) AS silo_kg FROM monthly ORDER BY month;
+
+@@@ 4.08 smooth-the-noise | Smooth the noise
+view: table
+order: day
+cards: ROWS BETWEEN
+@@learn
+Daily numbers jump around. A 7-day moving average shows the trend. You set the window's **frame**:
+
+`AVG(kg) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`
+
+Six before plus today is seven rows. It counts **rows**, not days, so if days are missing from the data, fill them in first (level 4.10).
+@@example
+SELECT flew_on, COUNT(*) AS drones,
+       AVG(COUNT(*)) OVER (ORDER BY flew_on ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS avg_3
+FROM flight_days
+GROUP BY flew_on
+ORDER BY flew_on;
+@@mission
+From `harvests`, return `day` (the `harvested_on` date), `kg` (that day's total, 1 decimal) and `avg_7` (moving average over the current and 6 previous harvest days, 1 decimal). Oldest first.
+@@start
+WITH daily AS (
+  SELECT harvested_on AS day, SUM(kg) AS kg
+  FROM harvests
+  GROUP BY day
+)
+SELECT day,
+@@hint
+ROWS BETWEEN 6 PRECEDING AND CURRENT ROW goes after ORDER BY day, inside the brackets.
+@@solution
+WITH daily AS (SELECT harvested_on AS day, SUM(kg) AS kg FROM harvests GROUP BY day)
+SELECT day, ROUND(kg, 1) AS kg, ROUND(AVG(kg) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 1) AS avg_7 FROM daily ORDER BY day;
+@@wrong
+WITH daily AS (SELECT harvested_on AS day, SUM(kg) AS kg FROM harvests GROUP BY day)
+SELECT day, ROUND(kg, 1) AS kg, ROUND(AVG(kg) OVER (ORDER BY day ROWS BETWEEN 7 PRECEDING AND CURRENT ROW), 1) AS avg_7 FROM daily ORDER BY day;
+
+@@@ 4.09 double-vision | Double vision
+view: table
+cards: ROW_NUMBER, QUALIFY
+@@learn
+Loaders retry, so the same reading arrives twice. DISTINCT won't help, because the copies differ in `loaded_at`.
+
+The standard fix is ROW_NUMBER again: partition by what **should** be unique, order by newest first, keep number 1.
+
+To find duplicates in the first place: `GROUP BY plot_id, read_on HAVING COUNT(*) > 1`.
+@@example
+SELECT customer_id, order_id, order_date
+FROM orders
+QUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date DESC, order_id DESC) = 1;
+@@mission
+`sensor_log` should have one reading per `plot_id` and `read_on`, but some were sent again. Keep the most recently loaded copy of each. Return `log_id`, `plot_id`, `read_on` and `moisture`.
+@@start
+SELECT log_id, plot_id, read_on, moisture
+FROM sensor_log
+@@hint
+PARTITION BY the two columns that should be unique together, ORDER BY loaded_at DESC.
+@@solution
+SELECT log_id, plot_id, read_on, moisture FROM sensor_log QUALIFY ROW_NUMBER() OVER (PARTITION BY plot_id, read_on ORDER BY loaded_at DESC) = 1;
+@@wrong
+SELECT log_id, plot_id, read_on, moisture FROM sensor_log QUALIFY ROW_NUMBER() OVER (PARTITION BY plot_id, read_on ORDER BY loaded_at) = 1;
+
+@@@ 4.10 the-missing-months | The missing months
+view: bars
+order: month
+cards: GENERATE_SERIES
+@@learn
+GROUP BY can't show you a month with **zero** events, because there are no rows to group. The chart then draws a line straight past the gap and hides it.
+
+The fix is a calendar: build the full list of months, then LEFT JOIN your data to it.
+
+`generate_series(start, end, step)` makes the list. Most warehouses also keep a ready-made date table.
+@@example
+SELECT CAST(d AS DATE) AS day, COUNT(f.drone_id) AS drones
+FROM generate_series(DATE '2026-10-01', DATE '2026-10-07', INTERVAL 1 DAY) AS t(d)
+LEFT JOIN flight_days AS f ON f.flew_on = d
+GROUP BY day
+ORDER BY day;
+@@mission
+Return all 12 months of 2025: `month` (first day of the month) and `frosts` (rows in `frost_log`, by `frost_on`). Months without frost show 0. In order.
+@@start
+SELECT CAST(m AS DATE) AS month,
+FROM generate_series(DATE '2025-01-01', DATE '2025-12-01', INTERVAL 1 MONTH) AS t(m)
+@@hint
+LEFT JOIN frost_log ON DATE_TRUNC('month', frost_on) = m
+@@hint
+COUNT(frost_id), not COUNT(*), or the empty months show 1.
+@@solution
+SELECT CAST(m AS DATE) AS month, COUNT(f.frost_id) AS frosts FROM generate_series(DATE '2025-01-01', DATE '2025-12-01', INTERVAL 1 MONTH) AS t(m) LEFT JOIN frost_log AS f ON DATE_TRUNC('month', f.frost_on) = m GROUP BY month ORDER BY month;
+@@wrong
+SELECT CAST(m AS DATE) AS month, COUNT(*) AS frosts FROM generate_series(DATE '2025-01-01', DATE '2025-12-01', INTERVAL 1 MONTH) AS t(m) LEFT JOIN frost_log AS f ON DATE_TRUNC('month', f.frost_on) = m GROUP BY month ORDER BY month;
+
+@@@ 4.11 winning-streaks | Winning streaks
+view: bars
+order: longest_streak
+cards: ROW_NUMBER, GAPS AND ISLANDS
+@@learn
+"Longest run of consecutive days" is called **gaps and islands**, and there's one trick to it.
+
+Number a drone's days 1, 2, 3 in order, then subtract that number from the date. While the days are consecutive, date and number both go up by 1, so the difference **stays the same**. A gap shifts it. That constant is a label for each streak.
+
+- Oct 3 − 1 = Oct 2
+- Oct 4 − 2 = Oct 2 (same streak)
+- Oct 7 − 3 = Oct 4 (new streak)
+@@example
+-- label the streaks for one drone
+SELECT flew_on,
+       flew_on - CAST(ROW_NUMBER() OVER (ORDER BY flew_on) AS INT) AS streak_label
+FROM flight_days
+WHERE drone_id = 1;
+@@mission
+`flight_days` has one row per drone per day it flew. Return `drone_id` and `longest_streak` (most consecutive days). Longest first.
+@@start
+WITH labelled AS (
+
+),
+streaks AS (
+
+)
+SELECT
+@@hint
+labelled: add PARTITION BY drone_id to the example. streaks: COUNT(*) per drone_id and streak_label.
+@@hint
+Final step: MAX(days) per drone_id.
+@@solution
+WITH labelled AS (SELECT drone_id, flew_on - CAST(ROW_NUMBER() OVER (PARTITION BY drone_id ORDER BY flew_on) AS INT) AS g FROM flight_days),
+streaks AS (SELECT drone_id, g, COUNT(*) AS days FROM labelled GROUP BY drone_id, g)
+SELECT drone_id, MAX(days) AS longest_streak FROM streaks GROUP BY drone_id ORDER BY longest_streak DESC;
+
+@@@ 4.12 do-they-stay | Do they stay?
+view: bars
+order: cohort
+cards: DATE_TRUNC, LEFT JOIN
+@@learn
+A **cohort** is a group that started at the same time. Retention asks what share of each cohort did something later. It's the most common product-analytics question.
+
+Recipe: one row per customer with a 1/0 flag for "did they do it in the window", then group by start month and average the flag.
+
+The date condition belongs in the join's ON clause, so customers with no orders survive as 0.
+@@example
+SELECT c.customer_id,
+       COUNT(o.order_id) AS orders_in_first_2_weeks
+FROM customers AS c
+LEFT JOIN orders AS o
+  ON o.customer_id = c.customer_id
+ AND o.order_date < c.joined_on + INTERVAL 14 DAY
+GROUP BY c.customer_id;
+@@mission
+Group customers by the month of `joined_on`. Return `cohort` (that month), `customers`, and `pct_60d`: the percent who placed at least one order within 60 days of joining (order_date before joined_on + 60 days), 1 decimal. Oldest cohort first.
+@@start
+WITH flags AS (
+  SELECT c.customer_id,
+         DATE_TRUNC('month', c.joined_on) AS cohort,
+
+  FROM customers AS c
+  LEFT JOIN orders AS o
+
+  GROUP BY c.customer_id, c.joined_on
+)
+SELECT cohort,
+@@hint
+The flag: CASE WHEN COUNT(o.order_id) > 0 THEN 1 ELSE 0 END AS active
+@@solution
+WITH flags AS (SELECT c.customer_id, DATE_TRUNC('month', c.joined_on) AS cohort, CASE WHEN COUNT(o.order_id) > 0 THEN 1 ELSE 0 END AS active
+ FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.customer_id AND o.order_date < c.joined_on + INTERVAL 60 DAY GROUP BY c.customer_id, c.joined_on)
+SELECT cohort, COUNT(*) AS customers, ROUND(100.0 * AVG(active), 1) AS pct_60d FROM flags GROUP BY cohort ORDER BY cohort;
+
+@@@ 4.13 the-honest-middle | The honest middle
+view: bars
+order: median_amount
+cards: PERCENTILE_CONT
+@@learn
+Claim sizes are skewed: many small ones and a few disasters. The average gets dragged up by the disasters, so the **median** is the honest "typical claim".
+
+`PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount)` is the standard spelling. DuckDB and Snowflake also have a plain `MEDIAN(amount)`. Swap 0.5 for 0.9 to get the 90th percentile: nine in ten claims are smaller.
+@@example
+SELECT channel,
+       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY kg) AS median_kg
+FROM orders
+GROUP BY channel;
+@@mission
+From `claims`, return `cause`, `median_amount` and `p90_amount` (90th percentile), both 2 decimals. Highest median first.
+@@start
+SELECT cause,
+FROM claims
+GROUP BY cause
+@@hint
+ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount), 2)
+@@debrief
+Quote the median for a typical claim, and the 90th percentile when someone asks how bad it gets.
+@@solution
+SELECT cause, ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount), 2) AS median_amount, ROUND(PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY amount), 2) AS p90_amount FROM claims GROUP BY cause ORDER BY median_amount DESC;
+
+@@@ 4.14 all-the-way-down | All the way down
+view: table
+cards: RECURSIVE
+@@learn
+A self-join climbs one step of a hierarchy. A **recursive CTE** climbs all of them. It has two halves joined by UNION ALL:
+
+1. The start: rows with no boss
+2. The step: join the table back to what's been found so far, adding 1 to the depth
+
+It repeats step 2 until no new rows turn up. Org charts, folder trees and parts lists all work this way.
+@@example
+WITH RECURSIVE countdown AS (
+  SELECT 5 AS n
+  UNION ALL
+  SELECT n - 1 FROM countdown WHERE n > 1
+)
+SELECT n FROM countdown;
+@@mission
+Return every drone's `drone_id`, `name` and `depth`: 0 for the drone with no lead, 1 for those it leads, 2 for those they lead, and so on.
+@@start
+WITH RECURSIVE tree AS (
+  SELECT drone_id, name, 0 AS depth
+  FROM drones
+  WHERE lead_id IS NULL
+  UNION ALL
+
+)
+SELECT drone_id, name, depth
+FROM tree;
+@@hint
+The step: FROM drones AS d JOIN tree AS t ON d.lead_id = t.drone_id, selecting t.depth + 1.
+@@solution
+WITH RECURSIVE tree AS (SELECT drone_id, name, 0 AS depth FROM drones WHERE lead_id IS NULL UNION ALL SELECT d.drone_id, d.name, t.depth + 1 FROM drones AS d JOIN tree AS t ON d.lead_id = t.drone_id)
+SELECT drone_id, name, depth FROM tree;
+
+@@@ 4.15 best-in-town | Boss: Best in town
+view: table
+boss: yes
+order: city, rn
+@@learn
+This is a medium-to-hard interview question: joins, a CTE, and two different windows over the same partition. Target time is 12 minutes.
+
+Say your plan out loud first: "one row per customer, then rank and share inside each city, then filter".
+@@mission
+For each `city`, return its top 2 customers by revenue from `'delivered'` orders (kg × price_per_kg).
+
+Columns: `city`, `rn` (1 or 2), `name`, `revenue` (2 decimals) and `pct_of_city` (their percent of that city's total delivered revenue, 1 decimal). Break ties by `customer_id`. Sort by city, then rn.
+@@start
+-- given:
+-- asked: one row per ...
+
+@@hint
+First CTE: revenue per customer, with city and name along for the ride.
+@@hint
+Second CTE: ROW_NUMBER() and SUM(revenue) OVER (PARTITION BY city). Filter only after both exist.
+@@solution
+WITH rev AS (
+ SELECT c.city, c.customer_id, c.name, SUM(o.kg * cr.price_per_kg) AS revenue
+ FROM orders AS o JOIN customers AS c ON c.customer_id = o.customer_id JOIN crops AS cr ON cr.crop = o.crop
+ WHERE o.status = 'delivered' GROUP BY c.city, c.customer_id, c.name),
+ranked AS (
+ SELECT *, ROW_NUMBER() OVER (PARTITION BY city ORDER BY revenue DESC, customer_id) AS rn, 100.0 * revenue / SUM(revenue) OVER (PARTITION BY city) AS pct FROM rev)
+SELECT city, rn, name, ROUND(revenue, 2) AS revenue, ROUND(pct, 1) AS pct_of_city FROM ranked WHERE rn <= 2 ORDER BY city, rn;

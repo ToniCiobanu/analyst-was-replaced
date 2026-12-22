@@ -1,0 +1,324 @@
+@world 1 | field | The Field | sql
+@blurb Rows are tiles. Every row your query returns is a tile the drone visits.
+@needs
+@sprint
+
+@@@ 1.01 first-flight | First flight
+view: field
+cards: SELECT, FROM
+@@learn
+A query answers two questions: which columns, and from which table. `SELECT` lists the columns. `FROM` names the table. `*` means every column.
+
+The table `plots` has one row per tile on the farm. Whatever rows your query returns, the drone flies to those tiles.
+@@example
+SELECT *
+FROM crops;
+@@mission
+Fly over the whole farm. Return every column of every row in `plots`.
+@@start
+SELECT
+@@hint
+Same shape as the example, different table name.
+@@solution
+SELECT * FROM plots;
+
+@@@ 1.02 travel-light | Travel light
+view: field
+cards: SELECT
+@@learn
+`SELECT *` is fine for a first look. In real work you name the columns you need, separated by commas. It runs faster on big tables, and the next person can see what you meant.
+
+The usual beginner error is a comma after the last column, right before `FROM`.
+@@example
+SELECT crop, price_per_kg
+FROM crops;
+@@mission
+Return just two columns for every tile: `plot_id` and `crop`.
+@@start
+SELECT
+FROM plots;
+@@hint
+Two column names, one comma between them, none after the second.
+@@solution
+SELECT plot_id, crop FROM plots;
+@@wrong
+SELECT * FROM plots;
+
+@@@ 1.03 harvest-the-ripe | Harvest the ripe
+view: field
+cards: WHERE
+@@learn
+`WHERE` keeps only the rows where a condition is true. It comes after `FROM`.
+
+Comparisons: `=`, `<>` (not equal), `<`, `<=`, `>`, `>=`. SQL uses a single `=` to compare.
+@@example
+SELECT crop, days_to_harvest
+FROM crops
+WHERE days_to_harvest < 80;
+@@mission
+A tile is ripe when its `growth` is exactly 100. Return `plot_id` and `crop` for the ripe tiles only.
+@@start
+SELECT plot_id, crop
+FROM plots
+@@hint
+Add one line that starts with WHERE and compares growth to 100.
+@@solution
+SELECT plot_id, crop FROM plots WHERE growth = 100;
+@@wrong
+SELECT plot_id, crop FROM plots WHERE growth >= 90;
+
+@@@ 1.04 thirsty-carrots | Thirsty carrots
+view: field
+cards: AND, WHERE
+@@learn
+Join conditions with `AND` when a row has to pass all of them.
+
+Text goes in **single quotes**: `'carrot'`. Double quotes mean a column name, so `"carrot"` makes SQL look for a column called carrot. Text matching is case-sensitive in most databases.
+@@example
+SELECT crop, family, seed_cost
+FROM crops
+WHERE family = 'fruit' AND seed_cost < 1.50;
+@@mission
+Find carrot tiles with `water` under 40. Return `plot_id` and `water`.
+@@start
+SELECT plot_id, water
+FROM plots
+WHERE
+@@hint
+Two conditions joined by AND: one on crop, one on water.
+@@hint
+The crop name is text, so it needs single quotes.
+@@solution
+SELECT plot_id, water FROM plots WHERE crop = 'carrot' AND water < 40;
+@@wrong
+SELECT plot_id, water FROM plots WHERE crop = 'carrot' AND water <= 80;
+
+@@@ 1.05 two-crops-one-truck | Two crops, one truck
+view: field
+cards: OR
+@@learn
+`OR` keeps a row that passes either condition. The trap: SQL does `AND` before `OR`, the way maths does × before +.
+
+`a OR b AND c` means `a OR (b AND c)`. If you want "(a or b), and also c", you have to write the brackets. This bug never throws an error. It just returns wrong rows.
+@@example
+SELECT crop, family, price_per_kg
+FROM crops
+WHERE (family = 'root' OR family = 'grain')
+  AND price_per_kg > 2;
+@@show With brackets
+SELECT crop, family, price_per_kg
+FROM crops
+WHERE (family = 'root' OR family = 'grain')
+  AND price_per_kg > 2;
+@@show Without them
+SELECT crop, family, price_per_kg
+FROM crops
+WHERE family = 'root' OR family = 'grain'
+  AND price_per_kg > 2;
+@@mission
+The truck takes **ripe** corn and **ripe** pumpkin. Return `plot_id` and `crop` for tiles that are corn or pumpkin, and at growth 100.
+@@start
+SELECT plot_id, crop
+FROM plots
+WHERE
+@@hint
+Write the OR part first and wrap it in brackets. Then add the AND.
+@@solution
+SELECT plot_id, crop FROM plots WHERE (crop = 'corn' OR crop = 'pumpkin') AND growth = 100;
+@@wrong
+SELECT plot_id, crop FROM plots WHERE crop = 'corn' OR crop = 'pumpkin' AND growth = 100;
+
+@@@ 1.06 just-right | Not too wet, not too dry
+view: field
+cards: IN, BETWEEN
+@@learn
+Two shortcuts you'll use daily.
+
+`crop IN ('corn', 'wheat')` replaces a chain of ORs. `water BETWEEN 40 AND 60` replaces two comparisons, and it **includes both ends**.
+
+Careful with BETWEEN on timestamps: `BETWEEN '2026-01-01' AND '2026-01-31'` misses almost all of Jan 31, because the end means midnight at the start of that day.
+@@example
+SELECT crop, days_to_harvest
+FROM crops
+WHERE family IN ('root', 'flower')
+  AND days_to_harvest BETWEEN 60 AND 95;
+@@mission
+Return `plot_id`, `crop` and `water` for wheat, potato and tomato tiles with water from 40 to 60, ends included.
+@@start
+SELECT
+FROM plots
+WHERE
+@@hint
+crop IN (three quoted names) AND water BETWEEN two numbers.
+@@solution
+SELECT plot_id, crop, water FROM plots WHERE crop IN ('wheat', 'potato', 'tomato') AND water BETWEEN 40 AND 60;
+@@wrong
+SELECT plot_id, crop, water FROM plots WHERE crop IN ('wheat', 'potato') AND water BETWEEN 40 AND 60;
+@@wrong
+SELECT plot_id, crop, water FROM plots WHERE crop IN ('wheat', 'potato', 'tomato') AND water > 40 AND water < 60;
+
+@@@ 1.07 recall-notice | Recall notice
+view: field
+cards: LIKE
+@@learn
+`LIKE` matches text against a pattern. `%` stands for any run of characters (even none), and `_` stands for exactly one.
+
+- `'HX%'` starts with HX
+- `'%99'` ends with 99
+- `'%-5%'` contains -5 anywhere
+
+Postgres, DuckDB and Snowflake also have `ILIKE`, which ignores case.
+@@example
+SELECT customer_id, name
+FROM customers
+WHERE name LIKE 'A%';
+@@mission
+The seed company is recalling every batch whose code starts with RX. Return `plot_id` and `seed_batch` for those tiles.
+@@start
+SELECT plot_id, seed_batch
+FROM plots
+WHERE
+@@hint
+seed_batch LIKE a quoted pattern that starts with RX and ends with a wildcard.
+@@solution
+SELECT plot_id, seed_batch FROM plots WHERE seed_batch LIKE 'RX%';
+@@must
+like|starts_with|left\s*\( :: Use LIKE with a % wildcard for this one.
+
+@@@ 1.08 dead-sensors | Dead sensors
+view: field
+cards: IS NULL
+@@learn
+`NULL` means "we don't know". It isn't zero and it isn't an empty string.
+
+Any comparison with NULL gives NULL, not true. So `water = NULL` matches **nothing**, ever, without an error. Use `IS NULL` or `IS NOT NULL`.
+
+It also means `WHERE water < 40` quietly skips tiles with a dead sensor. That's worth saying out loud in an interview.
+@@example
+SELECT customer_id, name
+FROM customers
+WHERE referred_by IS NULL;
+@@show IS NULL
+SELECT customer_id, name, referred_by
+FROM customers
+WHERE referred_by IS NULL;
+@@show = NULL finds nothing
+SELECT customer_id, name, referred_by
+FROM customers
+WHERE referred_by = NULL;
+@@mission
+Some moisture sensors died, so their `water` is missing. Return `plot_id` and `crop` for those tiles.
+@@start
+SELECT plot_id, crop
+FROM plots
+WHERE
+@@hint
+Three words: column, IS, NULL.
+@@solution
+SELECT plot_id, crop FROM plots WHERE water IS NULL;
+@@wrong
+SELECT plot_id, crop FROM plots WHERE water = NULL;
+
+@@@ 1.09 roll-call | Roll call
+view: table
+cards: DISTINCT
+@@learn
+`SELECT DISTINCT` removes duplicate rows from the result. With several columns it keeps each **combination** once.
+
+It's the fastest way to learn what's in a text column before you filter on it. But if you reach for DISTINCT to make duplicates go away after a join, stop: the join is usually wrong. World 3 covers that.
+@@example
+SELECT DISTINCT city
+FROM customers;
+@@mission
+Which soils does each crop grow in? Return every combination of `crop` and `soil` in `plots`, once each.
+@@start
+SELECT
+FROM plots;
+@@hint
+DISTINCT goes once, right after SELECT, and covers both columns.
+@@solution
+SELECT DISTINCT crop, soil FROM plots;
+@@wrong
+SELECT crop, soil FROM plots;
+
+@@@ 1.10 driest-ten | The ten driest tiles
+view: field
+order: water, plot_id
+cards: ORDER BY, LIMIT
+@@learn
+`ORDER BY` sorts the result. Ascending is the default, and `DESC` flips it. Sort by several columns to break ties: `ORDER BY water, plot_id`.
+
+`LIMIT 10` keeps the first ten rows after sorting. SQL Server spells it `SELECT TOP 10`.
+
+Without ORDER BY, row order is random. And databases disagree on where NULLs go: DuckDB and Postgres put them last when ascending, SQL Server and MySQL put them first. Add `NULLS LAST` or filter them out.
+@@example
+SELECT crop, price_per_kg
+FROM crops
+ORDER BY price_per_kg DESC, crop
+LIMIT 3;
+@@mission
+The water tank can refill ten tiles. Return `plot_id` and `water` for the ten driest, driest first. Break ties by `plot_id`.
+@@start
+SELECT plot_id, water
+FROM plots
+@@hint
+ORDER BY two columns, then LIMIT.
+@@solution
+SELECT plot_id, water FROM plots ORDER BY water, plot_id LIMIT 10;
+@@wrong
+SELECT plot_id, water FROM plots ORDER BY water DESC, plot_id LIMIT 10;
+
+@@@ 1.11 price-tags | Price tags
+view: bars
+cards: AS, ROUND
+@@learn
+You can do maths in `SELECT`, and `AS` gives the result a name. `ROUND(x, 2)` keeps two decimals.
+
+That name is called an alias. You can't use it in `WHERE`, because WHERE runs before SELECT has named anything.
+@@example
+SELECT crop,
+       ROUND(price_per_kg - seed_cost, 2) AS margin
+FROM crops;
+@@mission
+Price the farm stand. For each crop, return `crop` and `price_with_tax`: `price_per_kg` plus 13% tax, rounded to 2 decimals.
+@@start
+SELECT crop,
+FROM crops;
+@@hint
+Adding 13% is the same as multiplying by 1.13.
+@@hint
+ROUND(something * 1.13, 2) AS price_with_tax
+@@solution
+SELECT crop, ROUND(price_per_kg * 1.13, 2) AS price_with_tax FROM crops;
+@@wrong
+SELECT crop, price_per_kg * 1.13 AS price_with_tax FROM crops;
+
+@@@ 1.12 storm-warning | Boss: Storm warning
+view: field
+boss: yes
+order: water, plot_id
+@@learn
+No new ideas here. Before you type, write one comment line for what's given and one for what's asked. Then build the query one condition at a time, saving as you go.
+@@mission
+A storm lands in an hour and the drone has time for eight tiles.
+
+Pick tiles that are **ripe**, **not cactus** (it'll survive), on **clay or sand** (they flood first), with a **working water sensor**.
+
+Return `plot_id`, `crop` and `water`, wettest first, ties broken by `plot_id`. Eight rows only.
+@@start
+-- given:
+-- asked:
+
+SELECT
+@@hint
+Four conditions joined with AND. "Clay or sand" fits in an IN.
+@@hint
+Wettest first is ORDER BY water DESC, plot_id. Then LIMIT 8.
+@@solution
+SELECT plot_id, crop, water
+FROM plots
+WHERE growth = 100 AND crop <> 'cactus' AND soil IN ('clay', 'sand') AND water IS NOT NULL
+ORDER BY water DESC, plot_id
+LIMIT 8;
+@@wrong
+SELECT plot_id, crop, water FROM plots WHERE growth = 100 AND crop <> 'cactus' AND soil IN ('clay', 'sand') ORDER BY water, plot_id LIMIT 8;

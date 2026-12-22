@@ -1,0 +1,657 @@
+@world 7 | lab | The Lab | r
+@blurb Is the difference real, how big is it, and can you predict the next one?
+@needs 5.18
+@sprint 2.1 to 3.3: inference, regression and logistic regression
+
+@@@ 7.01 the-typical-claim | The typical claim
+view: table
+cards: median, sd, IQR
+pic: middle
+@@learn
+The mean and standard deviation get dragged by extreme values. The median and IQR (the width of the middle 50%) don't.
+
+When mean and median are far apart, the data is skewed. Report both and explain the gap: "the typical claim is $450, but a few large ones pull the average to $700".
+@@example
+orders |>
+  summarise(mean = mean(kg), median = median(kg))
+@@mission
+Summarise claim `amount` in one row: `mean`, `median`, `sd` and `iqr`, each rounded to 1 decimal.
+@@start
+library(tidyverse)
+
+claims |>
+@@hint
+The functions are mean(), median(), sd() and IQR(), capitals included.
+@@debrief
+In one line: the typical claim is about $464, but a few very large ones pull the average up to $689.
+@@solution
+library(tidyverse)
+claims |> summarise(mean = round(mean(amount), 1), median = round(median(amount), 1), sd = round(sd(amount), 1), iqr = round(IQR(amount), 1))
+
+@@@ 7.02 how-sure-are-we | How sure are we?
+view: table
+cards: t.test, tidy
+pic: sample
+@@learn
+Your data is one sample. Another year would give a slightly different average. A **95% confidence interval** is a range from a method that catches the true value in 95% of repeated samples.
+
+`t.test(x)` gives one for a mean. `broom::tidy()` turns R's printed report into a proper table, with columns like `estimate`, `conf.low` and `conf.high`.
+@@example
+library(broom)
+t.test(orders$kg) |>
+  tidy() |>
+  select(estimate, conf.low, conf.high)
+@@mission
+Get the 95% confidence interval for the mean harvest weight (`harvests$kg`). Return `estimate`, `conf.low` and `conf.high`.
+@@start
+library(tidyverse)
+library(broom)
+
+@@hint
+Same three lines as the example, different column.
+@@debrief
+In one line: the average harvest weighs about 40.5 kg, and we're fairly confident the true figure is between 39.2 and 41.8.
+@@solution
+library(tidyverse)
+library(broom)
+t.test(harvests$kg) |> tidy() |> select(estimate, conf.low, conf.high)
+
+@@@ 7.03 say-it-right | Say it right
+view: table
+quiz: yes
+cards: p-value
+pic: pvalue
+@@learn
+Interviewers care less about formulas than about whether you can say what a result means.
+
+A **p-value** starts by assuming there's no real difference, then asks how surprising your data would be. Small means "hard to explain by chance". It isn't the chance that you're wrong, and it says nothing about size. With 45,000 rows, a tiny, useless difference still gets a tiny p-value. So always report the **effect size** too.
+@@mission
+Pick the correct statement for each and fill in the letters.
+
+**ci**: a 95% CI for the average claim is $600 to $800.
+- A: 95% of claims are between $600 and $800
+- B: there's a 95% probability the true average is in there
+- C: the method that made this range catches the true average 95% of the time
+- D: the average will be in there 95% of years
+
+**p**: a test gives p = 0.03.
+- A: there's a 3% chance the result is a fluke
+- B: if there were no real difference, data this extreme would turn up about 3% of the time
+- C: the difference is 3%
+- D: there's a 97% chance the difference is real
+
+**big_n**: with 45,000 rows, a 0.2 point difference has p < 0.001.
+- A: it's important, because p is tiny
+- B: it must be a mistake
+- C: you need more data
+- D: it's probably real, but may be too small to matter
+@@start
+answers <- c(ci = "?", p = "?", big_n = "?")
+answers
+@@hint
+For ci: the 95% describes the method, not this one range.
+@@hint
+For p: every correct definition starts with "if there were no difference".
+@@solution
+answers <- c(ci = "C", p = "B", big_n = "D")
+answers
+@@wrong
+answers <- c(ci = "B", p = "B", big_n = "D")
+answers
+
+@@@ 7.04 pick-a-test | Pick a test
+view: table
+cards: wilcox.test, t.test
+pic: groups
+@@learn
+Which test? It depends on the question:
+
+- Two groups, roughly normal number: `t.test(x ~ group)`
+- Two groups, **skewed** number: `wilcox.test(x ~ group)`
+- Two categories related: `chisq.test(table(a, b))`
+- Two proportions: `prop.test(c(a, b), c(na, nb))`
+
+Read `x ~ group` as "x by group". A p-value alone isn't an answer, so put the two medians next to it.
+@@example
+wilcox.test(kg ~ late, data = orders |> mutate(late = status == "late"))$p.value
+@@mission
+Do fertilized trial plots yield more? Yield is roughly bell-shaped. Run the right test on `yield_kg` by `fertilized` in `trials`, `tidy()` it, and return `estimate`, `p.value`, `conf.low` and `conf.high`.
+@@start
+library(tidyverse)
+library(broom)
+
+@@hint
+Two groups, roughly normal: t.test(yield_kg ~ fertilized, data = trials).
+@@hint
+estimate is "no" minus "yes", so a negative number means fertilizer helps.
+@@debrief
+In one line: fertilized plots yield about 26 kg more (95% CI 22 to 31). Size first, then the interval, then the p-value.
+@@solution
+library(tidyverse)
+library(broom)
+t.test(yield_kg ~ fertilized, data = trials) |> tidy() |> select(estimate, p.value, conf.low, conf.high)
+
+@@@ 7.05 are-they-related | Are they related?
+view: table
+cards: chisq.test
+pic: expected
+@@learn
+A **chi-square test** compares the counts you got in a two-way table with the counts you'd expect if the two columns had nothing to do with each other.
+
+Its p-value doesn't tell you how strong the link is. **Cramér's V** does, from 0 (none) to 1 (perfect). As a rough guide, 0.1 is small and 0.3 is moderate:
+
+`sqrt(chi$statistic / (sum(tab) * (min(dim(tab)) - 1)))`
+@@example
+tab <- table(orders$channel, orders$status == "late")
+chi <- chisq.test(tab)
+chi$p.value
+@@mission
+Is irrigation related to having a claim? Cross `policies$irrigated` with `policies$n_claims > 0`, run the test, and return a `tibble` with `p_value` and `cramers_v` (3 decimals).
+@@start
+library(tidyverse)
+
+tab <- table(policies$irrigated, policies$n_claims > 0)
+@@hint
+tibble(p_value = chi$p.value, cramers_v = ...)
+@@hint
+chi$statistic carries a name along. Wrap it in as.numeric() to drop it.
+@@debrief
+A tiny p-value next to a Cramér's V of 0.18: the link is real, and it's modest. You need both numbers to say that.
+@@solution
+library(tidyverse)
+tab <- table(policies$irrigated, policies$n_claims > 0)
+chi <- chisq.test(tab)
+tibble(p_value = chi$p.value, cramers_v = round(as.numeric(sqrt(chi$statistic / (sum(tab) * (min(dim(tab)) - 1)))), 3))
+
+@@@ 7.06 the-new-sign | The new sign
+view: table
+cards: prop.test
+pic: ab
+@@learn
+The farm stand showed visitors one of two signs at random. That's an **A/B test**, and random assignment is what lets you say "caused" instead of "associated with".
+
+`prop.test(x = c(yes_new, yes_old), n = c(n_new, n_old))` tests two rates and gives a CI for the difference.
+
+Before trusting it, check the split is about 50/50, decide the sample size **before** you start, and don't stop early because it looks good. Peeking inflates false wins.
+@@example
+prop.test(x = c(45, 30), n = c(200, 210))$conf.int
+@@mission
+Did the `"new"` sign sell more? In `stand_visits`, `bought` is TRUE or FALSE. Test new against old, **new first**, and return a `tibble` with `lift` (new rate minus old rate), `conf.low`, `conf.high` and `p.value`.
+@@start
+library(tidyverse)
+library(broom)
+
+per_sign <- stand_visits |>
+  group_by(sign) |>
+  summarise(yes = sum(bought), n = n())
+# groups come out alphabetical: "new" is row 1, "old" is row 2
+
+@@hint
+prop.test(x = per_sign$yes, n = per_sign$n) |> tidy() has estimate1 and estimate2.
+@@debrief
+Look at the interval: the lift is 2.8 points, but the range runs from slightly below zero to 5.8. "Promising, not proven" is the honest answer, and p = 0.07 doesn't mean the sign failed.
+@@solution
+library(tidyverse)
+library(broom)
+per_sign <- stand_visits |> group_by(sign) |> summarise(yes = sum(bought), n = n())
+prop.test(x = per_sign$yes, n = per_sign$n) |> tidy() |> mutate(lift = estimate1 - estimate2) |> select(lift, conf.low, conf.high, p.value)
+
+@@@ 7.07 draw-the-line | Draw the line
+view: table
+cards: lm
+pic: line
+@@learn
+**Linear regression** fits the best straight line. `lm(y ~ x, data = d)` reads "y explained by x".
+
+The slope is the useful part: "each extra litre of water goes with about 2 more kg of yield". The intercept is the prediction at x = 0, which is often a place no real data lives. Say so instead of interpreting it.
+
+These trials are simulated, so there's a true answer hiding in there. You're about to recover it.
+@@example
+library(broom)
+lm(mpg ~ wt, data = mtcars) |>
+  tidy()
+@@mission
+Fit `yield_kg` by `water_l` in `trials`. Return the tidied table's `term`, `estimate` and `std.error`.
+@@start
+library(tidyverse)
+library(broom)
+
+@@hint
+lm(yield_kg ~ water_l, data = trials) |> tidy() |> select(...)
+@@debrief
+In one line: each extra litre of water goes with about 2.1 kg more yield.
+@@solution
+library(tidyverse)
+library(broom)
+lm(yield_kg ~ water_l, data = trials) |> tidy() |> select(term, estimate, std.error)
+
+@@@ 7.08 all-else-equal | All else equal
+view: table
+cards: lm, fct_relevel
+pic: soils
+@@learn
+Add predictors with `+`. Each coefficient now means "the effect of this one, **holding the others constant**". Interviewers listen for that phrase.
+
+Text columns become comparisons against a **reference level**, the alphabetically first one unless you say otherwise. `fct_relevel(soil, "loam")` makes loam the baseline, so `soilsand` reads as "sand compared with loam". Changing the reference changes the comparisons shown, never the predictions.
+@@example
+library(broom)
+mtcars |>
+  mutate(cyl = fct_relevel(factor(cyl), "8")) |>
+  lm(mpg ~ wt + cyl, data = _) |>
+  tidy()
+@@mission
+Fit `yield_kg` on `water_l`, `sun_hours`, `soil` and `fertilized`, in that order, with **loam** as the reference soil. Return `term` and `estimate`.
+@@start
+library(tidyverse)
+library(broom)
+
+d <- trials |> mutate(soil = )
+
+@@hint
+fct_relevel() turns text into a factor for you: fct_relevel(soil, "loam").
+@@debrief
+In one line: sandy plots yield about 16 kg less than loam, holding water, sun and fertilizer constant.
+@@solution
+library(tidyverse)
+library(broom)
+d <- trials |> mutate(soil = fct_relevel(soil, "loam"))
+lm(yield_kg ~ water_l + sun_hours + soil + fertilized, data = d) |> tidy() |> select(term, estimate)
+@@wrong
+library(tidyverse)
+library(broom)
+lm(yield_kg ~ water_l + sun_hours + soil + fertilized, data = trials) |> tidy() |> select(term, estimate)
+
+@@@ 7.09 it-depends | It depends
+view: table
+cards: lm, coef
+pic: slopes
+@@learn
+Remember the two clouds with different slopes? Water helps **more** on fertilized plots. One effect depending on another is an **interaction**.
+
+`water_l * fertilized` means both main effects plus `water_l:fertilizedyes`. Then:
+
+- `water_l` is the slope for the reference group (not fertilized)
+- `water_l:fertilizedyes` is how much **steeper** it is with fertilizer
+- the fertilized slope is the two added together
+
+`coef(model)` gives the numbers as a named vector: `coef(m)["water_l"]`.
+@@example
+m <- lm(mpg ~ wt * factor(am), data = mtcars)
+coef(m)["wt"] + coef(m)["wt:factor(am)1"]
+@@mission
+Fit `yield_kg ~ water_l * fertilized + sun_hours + soil` on `trials`. Return a `tibble` with `slope_without` and `slope_with`: the kg gained per litre of water without and with fertilizer, 2 decimals.
+@@start
+library(tidyverse)
+
+m <- lm( , data = trials)
+b <- unname(coef(m)[c("water_l", "water_l:fertilizedyes")])
+
+@@hint
+b[1] is the slope without. b[1] + b[2] is the slope with.
+@@debrief
+The data was generated with slopes of 1.6 and 2.5. You recovered both from noisy measurements.
+@@solution
+library(tidyverse)
+m <- lm(yield_kg ~ water_l * fertilized + sun_hours + soil, data = trials)
+b <- unname(coef(m)[c("water_l", "water_l:fertilizedyes")])
+tibble(slope_without = round(b[1], 2), slope_with = round(b[1] + b[2], 2))
+
+@@@ 7.10 think-in-percent | Think in percent
+view: table
+cards: log, exp
+pic: percent
+@@learn
+Money effects usually multiply: "10% more", not "$40 more". Model `log(y)` and each coefficient becomes a percent change. The exact conversion is:
+
+`(exp(b) - 1) * 100`
+
+That multiplier `exp(b)` is what insurers call a **relativity**. Before comparing a log model's errors in dollars, turn its predictions back with `exp()`.
+@@example
+m <- lm(log(mpg) ~ wt, data = mtcars)
+(exp(coef(m)["wt"]) - 1) * 100   # % change in mpg per 1,000 lb
+@@mission
+How much extra premium does a past claim cost? In `policies`, make `prior = prior_claims > 0`, then fit `log(premium) ~ prior + acres + log(exposure)`. Return the percent surcharge for having a prior claim, 1 decimal, as a single number.
+@@start
+library(tidyverse)
+
+d <- policies |> mutate(prior = prior_claims > 0)
+
+@@hint
+The coefficient is called "priorTRUE".
+@@debrief
+The premiums were built with a 25% surcharge for past claims. Your model found it without being told.
+@@solution
+library(tidyverse)
+d <- policies |> mutate(prior = prior_claims > 0)
+m <- lm(log(premium) ~ prior + acres + log(exposure), data = d)
+unname(round((exp(coef(m)["priorTRUE"]) - 1) * 100, 1))
+
+@@@ 7.11 the-hold-out | The hold-out
+view: bars
+cards: initial_split, rmse, predict
+pic: holdout
+@@learn
+A model can memorise the data it was fitted on. To see if it works on **new** plots, hide 20% before fitting, then score on the hidden part.
+
+**RMSE** is the typical size of a miss, in the outcome's own units. If train error is far better than test error, the model is overfitting.
+
+`set.seed(42)` makes the random split the same every time you run it.
+@@example
+library(rsample); library(yardstick)
+set.seed(1)
+s <- initial_split(mtcars, prop = 0.8)
+m <- lm(mpg ~ wt, data = training(s))
+testing(s) |>
+  mutate(pred = predict(m, newdata = testing(s))) |>
+  rmse(truth = mpg, estimate = pred)
+@@mission
+Compare two models on the test set. `simple`: yield_kg ~ water_l. `full`: yield_kg ~ water_l * fertilized + sun_hours + soil. Fit both on `train` and return a `tibble` with `model` (`"simple"`, `"full"`) and `rmse` (test RMSE, 2 decimals).
+@@start
+library(tidyverse)
+library(rsample)
+
+set.seed(42)
+s <- initial_split(trials, prop = 0.8)
+train <- training(s)
+test  <- testing(s)
+
+test_rmse <- function(m) {
+  # typical miss on the test set: square root of the mean squared error
+}
+
+@@hint
+sqrt(mean((test$yield_kg - predict(m, newdata = test))^2))
+@@debrief
+The full model misses by about 7 kg, and the noise added to every plot was also 7. No model could do much better.
+@@solution
+library(tidyverse)
+library(rsample)
+set.seed(42)
+s <- initial_split(trials, prop = 0.8)
+train <- training(s); test <- testing(s)
+test_rmse <- function(m) sqrt(mean((test$yield_kg - predict(m, newdata = test))^2))
+tibble(model = c("simple", "full"), rmse = round(c(test_rmse(lm(yield_kg ~ water_l, data = train)), test_rmse(lm(yield_kg ~ water_l * fertilized + sun_hours + soil, data = train))), 2))
+@@wrong
+library(tidyverse)
+library(rsample)
+set.seed(42)
+s <- initial_split(trials, prop = 0.8)
+train <- training(s); test <- testing(s)
+test_rmse <- function(m) sqrt(mean((test$yield_kg - predict(m, newdata = test))^2))
+tibble(model = c("simple", "full"), rmse = round(c(test_rmse(lm(yield_kg ~ water_l, data = trials)), test_rmse(lm(yield_kg ~ water_l * fertilized + sun_hours + soil, data = trials))), 2))
+
+@@@ 7.12 what-are-the-odds | What are the odds?
+view: table
+cards: glm, odds ratio
+pic: odds
+@@learn
+For a yes/no outcome, a straight line can predict −20% or 130%. **Logistic regression** (`glm` with `family = binomial`) keeps predictions between 0 and 1 by modelling the log-odds.
+
+Nobody can read log-odds, so exponentiate them into **odds ratios**:
+
+- 1 means no effect
+- 1.8 means the odds are 80% higher, holding the rest constant
+- 0.5 means the odds are halved
+
+Say "odds", not "probability". 80% higher odds isn't 80% higher probability.
+@@example
+library(broom)
+glm(am ~ wt, data = mtcars, family = binomial) |>
+  tidy(exponentiate = TRUE)
+@@mission
+What makes a policy likely to claim? In `policies`, make `claimed = n_claims > 0`. Fit `claimed ~ irrigated + prior_claims + acres + exposure`, and return `term` and `estimate` as **odds ratios**.
+@@start
+library(tidyverse)
+library(broom)
+
+d <- policies |> mutate(claimed = n_claims > 0)
+
+@@hint
+tidy(exponentiate = TRUE) does the exp() for you.
+@@debrief
+In one line: irrigated farms have about 64% lower odds of claiming, holding the rest constant, and each past claim multiplies the odds by 1.8.
+@@solution
+library(tidyverse)
+library(broom)
+d <- policies |> mutate(claimed = n_claims > 0)
+glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial) |> tidy(exponentiate = TRUE) |> select(term, estimate)
+@@wrong
+library(tidyverse)
+library(broom)
+d <- policies |> mutate(claimed = n_claims > 0)
+glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial) |> tidy() |> select(term, estimate)
+
+@@@ 7.13 three-new-farms | Three new farms
+view: bars
+cards: predict, tibble
+pic: score
+@@learn
+A model earns its keep by scoring people it hasn't met. Build a small `tibble` of new cases with the same column names and pass it to `predict()`.
+
+The number one bug: without `type = "response"`, predict() on a logistic model returns **log-odds**. If your "probabilities" are negative, that's why.
+@@example
+m <- glm(am ~ wt, data = mtcars, family = binomial)
+predict(m, newdata = tibble(wt = c(2, 3, 4)), type = "response")
+@@mission
+Score the three applicants below with last level's model. Return `farm` and `risk`: the predicted probability of a claim, 3 decimals.
+@@start
+library(tidyverse)
+
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+
+applicants <- tibble(
+  farm         = c("Creekside", "Dusty Acre", "Longview"),
+  irrigated    = c(TRUE, FALSE, FALSE),
+  prior_claims = c(0, 3, 0),
+  acres        = c(20, 45, 60),
+  exposure     = 1
+)
+
+@@hint
+applicants |> mutate(risk = round(predict(m, newdata = applicants, type = "response"), 3)) |> select(farm, risk)
+@@solution
+library(tidyverse)
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+applicants <- tibble(farm = c("Creekside", "Dusty Acre", "Longview"), irrigated = c(TRUE, FALSE, FALSE), prior_claims = c(0, 3, 0), acres = c(20, 45, 60), exposure = 1)
+applicants |> mutate(risk = round(predict(m, newdata = applicants, type = "response"), 3)) |> select(farm, risk)
+@@wrong
+library(tidyverse)
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+applicants <- tibble(farm = c("Creekside", "Dusty Acre", "Longview"), irrigated = c(TRUE, FALSE, FALSE), prior_claims = c(0, 3, 0), acres = c(20, 45, 60), exposure = 1)
+applicants |> mutate(risk = round(predict(m, newdata = applicants), 3)) |> select(farm, risk)
+
+@@@ 7.14 where-to-draw-it | Where to draw it
+view: table
+order: threshold
+cards: precision, recall
+pic: cutoff
+@@learn
+If 20% of policies claim, a model that always says "no" is 80% accurate and useless. So look at two numbers instead:
+
+- **Precision**: of those we flagged, how many really claimed? TP ÷ (TP + FP)
+- **Recall**: of all who claimed, how many did we flag? TP ÷ (TP + FN)
+
+Lower the threshold and recall rises while precision falls. Where to stop is a **business** decision: what does a miss cost, compared with a false alarm?
+@@example
+tibble(prob    = c(0.9, 0.7, 0.6, 0.4, 0.2),
+       claimed = c(TRUE, TRUE, FALSE, TRUE, FALSE)) |>
+  mutate(flag = prob >= 0.5) |>
+  summarise(precision = sum(flag & claimed) / sum(flag),
+            recall    = sum(flag & claimed) / sum(claimed))
+@@mission
+For thresholds 0.2, 0.3 and 0.4, return `threshold`, `precision` and `recall`, both 3 decimals, in that order.
+@@start
+library(tidyverse)
+
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+scored <- d |> mutate(prob = predict(m, type = "response"))
+
+tibble(threshold = c(0.2, 0.3, 0.4)) |>
+  rowwise() |>
+  mutate(
+    precision = ,
+    recall =
+  ) |>
+  ungroup()
+@@hint
+Inside the mutate: sum(scored$prob >= threshold & scored$claimed) is the true positives.
+@@debrief
+At 0.2 you catch 82% of the claimers, but nearly two in three flags are false alarms. Whether that's worth it depends on what an inspection costs.
+@@solution
+library(tidyverse)
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+scored <- d |> mutate(prob = predict(m, type = "response"))
+tibble(threshold = c(0.2, 0.3, 0.4)) |> rowwise() |> mutate(precision = round(sum(scored$prob >= threshold & scored$claimed) / sum(scored$prob >= threshold), 3), recall = round(sum(scored$prob >= threshold & scored$claimed) / sum(scored$claimed), 3)) |> ungroup()
+
+@@@ 7.15 riskier-first | Riskier first
+view: table
+cards: roc_auc
+pic: pair
+@@learn
+**AUC** needs no threshold. It's the chance that the model ranks a random claimer above a random non-claimer. 0.5 is a coin flip, 0.7 is useful, and 0.8 or more is strong. If you see 0.95, suspect **leakage**: a predictor that's only known after the outcome.
+
+`yardstick::roc_auc()` wants the truth as a factor with the event you care about **first**. Get the order backwards and 0.7 shows up as 0.3.
+@@example
+library(yardstick)
+tibble(truth = factor(c("yes", "no", "yes", "no"), levels = c("yes", "no")),
+       prob  = c(0.9, 0.4, 0.6, 0.7)) |>
+  roc_auc(truth, prob)
+@@mission
+Compute the AUC for the model below. Return it as a single number, 3 decimals.
+@@start
+library(tidyverse)
+library(yardstick)
+
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+
+@@hint
+truth = factor(if_else(claimed, "yes", "no"), levels = c("yes", "no"))
+@@hint
+roc_auc() returns a table. Pull the number out with pull(.estimate).
+@@debrief
+0.735: useful, not magic. Pick a random claimer and a random non-claimer, and the model ranks them correctly about 74% of the time.
+@@solution
+library(tidyverse)
+library(yardstick)
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+d |> mutate(prob = predict(m, type = "response"), truth = factor(if_else(claimed, "yes", "no"), levels = c("yes", "no"))) |> roc_auc(truth, prob) |> pull(.estimate) |> round(3)
+@@wrong
+library(tidyverse)
+library(yardstick)
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+d |> mutate(prob = predict(m, type = "response"), truth = factor(claimed)) |> roc_auc(truth, prob) |> pull(.estimate) |> round(3)
+
+@@@ 7.16 who-to-visit-first | Who to visit first
+view: bars
+order: group
+cards: ntile, cumsum
+pic: gains
+@@learn
+Managers don't ask for AUC. They ask: "if we inspect only the riskiest farms, how many of the claims do we catch?" That's a **gains table**.
+
+Sort by predicted risk, cut into equal groups with `ntile(desc(prob), 5)` (group 1 is the riskiest fifth), then keep a running share of all the claims. Picking at random catches 20% with the first fifth. A good model catches far more.
+@@example
+harvests |>
+  mutate(group = ntile(desc(kg), 4)) |>
+  group_by(group) |>
+  summarise(kg = sum(kg)) |>
+  mutate(cum_pct = cumsum(kg) / sum(kg))
+@@mission
+Using `scored`, cut policies into 5 groups by `prob`, riskiest first. Return `group`, `claimers` (policies that claimed) and `cum_pct`: running percent of all claimers caught so far, 1 decimal.
+@@start
+library(tidyverse)
+
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+scored <- d |> mutate(prob = predict(m, type = "response"))
+
+scored |>
+@@hint
+claimers = sum(claimed), then round(100 * cumsum(claimers) / sum(claimers), 1).
+@@debrief
+In one line: inspecting the riskiest 20% of policies would reach about 38% of the claimers, nearly double what random picks would.
+@@solution
+library(tidyverse)
+d <- policies |> mutate(claimed = n_claims > 0)
+m <- glm(claimed ~ irrigated + prior_claims + acres + exposure, data = d, family = binomial)
+scored <- d |> mutate(prob = predict(m, type = "response"))
+scored |> mutate(group = ntile(desc(prob), 5)) |> group_by(group) |> summarise(claimers = sum(claimed)) |> mutate(cum_pct = round(100 * cumsum(claimers) / sum(claimers), 1))
+
+@@@ 7.17 the-actuary | The actuary's favourite
+view: table
+cards: poisson, offset
+pic: years
+@@learn
+Claims per policy are **counts** (0, 1, 2...), so insurers use `family = poisson`. A policy on the books for 3 months has had less time to claim than one there all year. `offset(log(exposure))` accounts for that, turning the model into claims **per year**.
+
+Exponentiate and you get **relativities**: "irrigated farms claim at 0.5 times the rate of the others". This is how auto insurance is priced.
+@@example
+library(broom)
+glm(breaks ~ wool + tension, data = warpbreaks, family = poisson) |>
+  tidy(exponentiate = TRUE)
+@@mission
+Fit `n_claims ~ irrigated + prior_claims + region` on `policies` as a Poisson model with a log-exposure offset. Return `term` and `estimate` as relativities.
+@@start
+library(tidyverse)
+library(broom)
+
+@@hint
+Put + offset(log(exposure)) inside the formula.
+@@debrief
+In one line: irrigated farms claim at about 0.39 times the rate of the others. That number is a relativity, and it's what a pricing team hands to underwriting.
+@@solution
+library(tidyverse)
+library(broom)
+glm(n_claims ~ irrigated + prior_claims + region + offset(log(exposure)), data = policies, family = poisson) |> tidy(exponentiate = TRUE) |> select(term, estimate)
+@@wrong
+library(tidyverse)
+library(broom)
+glm(n_claims ~ irrigated + prior_claims + region, data = policies, family = poisson) |> tidy(exponentiate = TRUE) |> select(term, estimate)
+
+@@@ 7.18 the-full-model | Boss: The model that ships
+view: table
+boss: yes
+@@learn
+Everything at once, the way it goes at work: split, fit on train only, score the test set, then translate it into one number a manager can use.
+
+Your Stats Sprint final is this same shape on the bank data. Beat this and you've rehearsed it.
+@@mission
+Predict which policies will claim, on policies the model hasn't seen.
+
+Using the split below, fit `claimed ~ irrigated + prior_claims + acres + exposure` on `train`. Score `test`. Return one row: `auc` (test AUC, 3 decimals) and `top20_pct`: the percent of test claimers found in the riskiest fifth of test policies, 1 decimal.
+@@start
+library(tidyverse)
+library(rsample)
+library(yardstick)
+
+d <- policies |>
+  mutate(claimed = factor(if_else(n_claims > 0, "yes", "no"), levels = c("yes", "no")))
+
+set.seed(42)
+s <- initial_split(d, prop = 0.7, strata = claimed)
+train <- training(s)
+test  <- testing(s)
+
+@@hint
+glm needs a TRUE/FALSE outcome: use (claimed == "yes") ~ ... in the formula.
+@@hint
+ntile(desc(prob), 5) == 1 marks the riskiest fifth.
+@@solution
+library(tidyverse)
+library(rsample)
+library(yardstick)
+d <- policies |> mutate(claimed = factor(if_else(n_claims > 0, "yes", "no"), levels = c("yes", "no")))
+set.seed(42)
+s <- initial_split(d, prop = 0.7, strata = claimed)
+train <- training(s); test <- testing(s)
+m <- glm((claimed == "yes") ~ irrigated + prior_claims + acres + exposure, data = train, family = binomial)
+scored <- test |> mutate(prob = predict(m, newdata = test, type = "response"), group = ntile(desc(prob), 5))
+tibble(auc = round(roc_auc(scored, claimed, prob)$.estimate, 3), top20_pct = round(100 * sum(scored$claimed == "yes" & scored$group == 1) / sum(scored$claimed == "yes"), 1))

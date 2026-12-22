@@ -1,0 +1,454 @@
+@world 3 | crossroads | The Crossroads | sql
+@blurb Real questions live across several tables. Joins, dates, messy text and the bugs that hide in them.
+@needs 2.12
+@sprint
+
+@@@ 3.01 who-ordered-what | Who ordered what
+view: table
+cards: JOIN
+@@learn
+`orders` stores a `customer_id`, not a name. A join looks the name up: for each order, find the customer whose id matches.
+
+`JOIN` (short for `INNER JOIN`) keeps only rows that match on both sides. Give tables short aliases and prefix every column, so nobody has to guess where it came from.
+@@example
+SELECT h.harvest_id, h.kg, d.name
+FROM harvests AS h
+JOIN drones AS d ON d.drone_id = h.drone_id
+WHERE h.kg > 100;
+@@mission
+For every `'large'` order, return `order_id`, the customer's `name`, `crop` and `kg`.
+@@start
+SELECT
+FROM orders AS o
+JOIN
+@@hint
+Join customers ON the column both tables share: customer_id.
+@@solution
+SELECT o.order_id, c.name, o.crop, o.kg FROM orders AS o JOIN customers AS c ON c.customer_id = o.customer_id WHERE o.size = 'large';
+
+@@@ 3.02 nobody-left-behind | Nobody left behind
+view: table
+cards: LEFT JOIN
+@@learn
+`LEFT JOIN` keeps every row from the left table, even with no match. The right side's columns are NULL for those.
+
+The classic trap is counting. `COUNT(*)` counts rows, and an unmatched customer still has one row, so they'd show 1 order. `COUNT(o.order_id)` skips the NULL and gives 0.
+@@example
+SELECT d.name, COUNT(h.harvest_id) AS harvests
+FROM drones AS d
+LEFT JOIN harvests AS h ON h.drone_id = d.drone_id
+GROUP BY d.name;
+@@mission
+Return `customer_id`, `name` and `orders` (how many they've placed) for **every** customer, including the ones with 0.
+@@start
+SELECT c.customer_id, c.name,
+FROM customers AS c
+@@hint
+Customers go on the left. Count a column that comes from orders.
+@@solution
+SELECT c.customer_id, c.name, COUNT(o.order_id) AS orders FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.customer_id GROUP BY c.customer_id, c.name;
+@@wrong
+SELECT c.customer_id, c.name, COUNT(*) AS orders FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.customer_id GROUP BY c.customer_id, c.name;
+
+@@@ 3.03 never-ordered | The ones who never ordered
+view: table
+cards: LEFT JOIN, NOT EXISTS
+@@learn
+"Customers with **no** orders" is called an anti-join. Two good ways:
+
+- `LEFT JOIN`, then keep the rows where the right side is NULL
+- `WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)`
+
+With the LEFT JOIN version, a filter on the right table in WHERE quietly turns it back into an inner join. Put such filters in the ON clause.
+@@example
+SELECT d.drone_id, d.name
+FROM drones AS d
+LEFT JOIN harvests AS h ON h.drone_id = d.drone_id
+WHERE h.harvest_id IS NULL;
+@@mission
+Marketing wants to email customers who signed up but never ordered. Return their `customer_id` and `name`.
+@@start
+SELECT c.customer_id, c.name
+FROM customers AS c
+@@hint
+LEFT JOIN orders, then WHERE o.order_id IS NULL.
+@@solution
+SELECT c.customer_id, c.name FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL;
+
+@@@ 3.04 three-table-haul | Three-table haul
+view: bars
+order: revenue
+cards: JOIN
+@@learn
+Joins chain. Each new `JOIN ... ON` adds one more table to what you have so far. Read it as a path: orders → customers for the city, orders → crops for the price.
+
+Revenue isn't stored anywhere here. You compute it per row, then sum: `SUM(o.kg * cr.price_per_kg)`.
+@@example
+SELECT cr.family, COUNT(*) AS tiles
+FROM plots AS p
+JOIN crops AS cr ON cr.crop = p.crop
+GROUP BY cr.family;
+@@mission
+Which city brings in the most money? Using only `'delivered'` orders, return `city` and `revenue` (kg × price_per_kg, summed, 2 decimals). Highest first.
+@@start
+SELECT c.city,
+FROM orders AS o
+JOIN customers AS c ON
+JOIN crops AS cr ON
+@@hint
+customers join on customer_id, crops join on crop.
+@@solution
+SELECT c.city, ROUND(SUM(o.kg * cr.price_per_kg), 2) AS revenue FROM orders AS o JOIN customers AS c ON c.customer_id = o.customer_id JOIN crops AS cr ON cr.crop = o.crop WHERE o.status = 'delivered' GROUP BY c.city ORDER BY revenue DESC;
+
+@@@ 3.05 heavier-than-average | Heavier than average
+view: table
+cards: SUBQUERY
+@@learn
+You can't write `WHERE kg > AVG(kg)`, because the average doesn't exist yet when WHERE runs. Compute it in a **subquery**: a query in brackets that runs first and hands back one value.
+@@example
+SELECT crop, price_per_kg
+FROM crops
+WHERE price_per_kg > (SELECT AVG(price_per_kg) FROM crops);
+@@mission
+Find the monster harvests: those weighing more than **three times** the average harvest. Return `harvest_id`, `crop` and `kg`.
+@@start
+SELECT harvest_id, crop, kg
+FROM harvests
+WHERE kg >
+@@hint
+3 * (a subquery that returns the average kg)
+@@solution
+SELECT harvest_id, crop, kg FROM harvests WHERE kg > 3 * (SELECT AVG(kg) FROM harvests);
+@@must
+select[\s\S]+select :: Let a subquery work out the average, so the answer stays right when the data changes.
+
+@@@ 3.06 name-your-steps | Name your steps
+view: bars
+order: total_kg
+cards: WITH
+@@learn
+A CTE (`WITH name AS (...)`) gives a query a name so the next step can use it like a table. It turns nested brackets into steps you read top to bottom. In a live interview it's also how you think out loud.
+
+Several CTEs are separated by commas, with one `WITH` at the top.
+@@example
+WITH per_drone AS (
+  SELECT drone_id, SUM(kg) AS total_kg
+  FROM harvests
+  GROUP BY drone_id
+)
+SELECT MAX(total_kg) AS best_drone_kg
+FROM per_drone;
+@@mission
+Find the big customers. Step 1: total `kg` ordered per customer. Step 2: keep customers whose total is more than **twice** the average total. Return `customer_id` and `total_kg` (1 decimal), highest first.
+@@start
+WITH per_customer AS (
+
+)
+SELECT
+FROM per_customer
+@@hint
+Step 2 needs a subquery on your own CTE: (SELECT AVG(total_kg) FROM per_customer).
+@@solution
+WITH per_customer AS (SELECT customer_id, SUM(kg) AS total_kg FROM orders GROUP BY customer_id)
+SELECT customer_id, ROUND(total_kg, 1) AS total_kg FROM per_customer WHERE total_kg > 2 * (SELECT AVG(total_kg) FROM per_customer) ORDER BY total_kg DESC;
+@@must
+\bwith\b :: Name step 1 with a CTE: WITH per_customer AS ( ... ).
+
+@@@ 3.07 the-fan-out-trap | The fan-out trap
+view: bars
+order: loss_ratio
+cards: WITH, LEFT JOIN
+@@learn
+The most common silent bug in analytics. A policy with 3 claims, joined to `claims`, becomes 3 rows. Now `SUM(premium)` counts that premium three times. No error, just a wrong number on a slide.
+
+The fix: **aggregate first, then join**. Squash claims to one row per policy, so the join can't multiply anything.
+
+Check yourself: count rows before and after a join. If the number grew, find out why.
+@@example
+WITH kg_per_plot AS (
+  SELECT plot_id, SUM(kg) AS kg
+  FROM harvests
+  GROUP BY plot_id
+)
+SELECT p.soil, COUNT(*) AS tiles, ROUND(SUM(k.kg), 1) AS kg
+FROM plots AS p
+LEFT JOIN kg_per_plot AS k ON k.plot_id = p.plot_id
+GROUP BY p.soil;
+@@show The trap
+SELECT SUM(p.premium) AS premium,
+       SUM(c.amount)  AS paid
+FROM policies AS p
+LEFT JOIN claims AS c ON c.policy_id = p.policy_id
+WHERE p.policy_id <= 3;
+@@show The fix: add up first
+WITH kg_per_plot AS (
+  SELECT plot_id, SUM(kg) AS kg
+  FROM harvests
+  GROUP BY plot_id
+)
+SELECT p.soil, COUNT(*) AS tiles, ROUND(SUM(k.kg), 1) AS kg
+FROM plots AS p
+LEFT JOIN kg_per_plot AS k ON k.plot_id = p.plot_id
+GROUP BY p.soil;
+@@mission
+The farm runs a small crop-insurance business. Its key number is the **loss ratio**: claims paid ÷ premium collected.
+
+Return `region`, `premium` (sum), `paid` (sum of claim `amount`), both to 2 decimals, and `loss_ratio` as a percent with 1 decimal. Worst (highest) first. Policies without claims still count toward premium.
+@@start
+WITH paid_per_policy AS (
+
+)
+SELECT p.region,
+FROM policies AS p
+@@hint
+The CTE is one row per policy_id with SUM(amount).
+@@hint
+LEFT JOIN it, or policies with no claims (and their premium) disappear.
+@@debrief
+Notice what the wrong version would have done: counting some premiums two or three times makes every region look healthier than it is.
+@@solution
+WITH paid_per_policy AS (SELECT policy_id, SUM(amount) AS paid FROM claims GROUP BY policy_id)
+SELECT p.region, ROUND(SUM(p.premium), 2) AS premium, ROUND(SUM(k.paid), 2) AS paid, ROUND(100.0 * SUM(k.paid) / SUM(p.premium), 1) AS loss_ratio
+FROM policies AS p LEFT JOIN paid_per_policy AS k ON k.policy_id = p.policy_id GROUP BY p.region ORDER BY loss_ratio DESC;
+@@wrong
+SELECT p.region, ROUND(SUM(p.premium), 2) AS premium, ROUND(SUM(k.amount), 2) AS paid, ROUND(100.0 * SUM(k.amount) / SUM(p.premium), 1) AS loss_ratio FROM policies AS p LEFT JOIN claims AS k ON k.policy_id = p.policy_id GROUP BY p.region ORDER BY loss_ratio DESC;
+
+@@@ 3.08 one-ledger | One ledger
+view: table
+cards: UNION ALL
+@@learn
+Joins add columns. `UNION ALL` adds **rows**: it stacks one result on top of another. Both sides need the same number of columns, in the same order, with matching types.
+
+Plain `UNION` also removes duplicates. That costs time, and it silently deletes real rows that happen to look alike. Default to `UNION ALL`.
+@@example
+SELECT 'crop' AS kind, crop AS name FROM crops
+UNION ALL
+SELECT 'drone' AS kind, name FROM drones;
+@@mission
+Build one money ledger for the insurance business. Return `kind`, `policy_id` and `amount`: one row per policy with kind `'premium'` and its premium, then one row per claim with kind `'claim'` and its amount as a **negative** number.
+@@start
+SELECT 'premium' AS kind, policy_id, premium AS amount
+FROM policies
+@@hint
+The second SELECT reads from claims and uses -amount.
+@@solution
+SELECT 'premium' AS kind, policy_id, premium AS amount FROM policies UNION ALL SELECT 'claim', policy_id, -amount FROM claims;
+@@must
+union\s+all :: Use UNION ALL. Plain UNION would delete any two rows that happen to match.
+
+@@@ 3.09 by-the-month | By the month
+view: bars
+order: month
+cards: DATE_TRUNC
+@@learn
+`DATE_TRUNC('month', d)` snaps a date to the first of its month, so every day in March lands in one group. It takes `'week'`, `'quarter'` and `'year'` too.
+
+`EXTRACT(MONTH FROM d)` gives just the number 3, which mixes March 2025 with March 2026. Use it for seasonality, not trends.
+
+Other dialects: SQL Server has `DATETRUNC(month, d)`, MySQL uses `DATE_FORMAT(d, '%Y-%m-01')`.
+@@example
+SELECT DATE_TRUNC('week', joined_on) AS week, COUNT(*) AS signups
+FROM customers
+GROUP BY week
+ORDER BY week;
+@@mission
+Return `month`, `orders` (count) and `kg` (total, 1 decimal) from the `orders` table, using `order_date`. Oldest month first.
+@@start
+SELECT
+FROM orders
+@@hint
+DATE_TRUNC('month', order_date) AS month, then group and sort by month.
+@@solution
+SELECT DATE_TRUNC('month', order_date) AS month, COUNT(*) AS orders, ROUND(SUM(kg), 1) AS kg FROM orders GROUP BY month ORDER BY month;
+
+@@@ 3.10 until-trouble | Days until trouble
+view: table
+cards: DATE_DIFF
+@@learn
+Subtracting dates is spelled differently everywhere, so know the idea and look up the spelling:
+
+- DuckDB: `date_diff('day', start, end)`
+- Postgres: `end - start`
+- SQL Server and Snowflake: `DATEDIFF(day, start, end)`
+
+"First claim per policy" is just `MIN(claim_date)` per group.
+@@example
+SELECT customer_id,
+       date_diff('day', MIN(order_date), MAX(order_date)) AS days_active
+FROM orders
+GROUP BY customer_id;
+@@mission
+For each policy that has had a claim, return `policy_id` and `days_to_first_claim`: days from the policy's `start_date` to its earliest `claim_date`.
+@@start
+SELECT p.policy_id,
+FROM policies AS p
+JOIN claims AS k ON k.policy_id = p.policy_id
+@@hint
+Group by policy_id and start_date so you can use start_date outside an aggregate.
+@@solution
+SELECT p.policy_id, date_diff('day', p.start_date, MIN(k.claim_date)) AS days_to_first_claim FROM policies AS p JOIN claims AS k ON k.policy_id = p.policy_id GROUP BY p.policy_id, p.start_date;
+
+@@@ 3.11 clean-the-list | Clean the mailing list
+view: bars
+order: customers
+cards: TRIM, LOWER, SPLIT_PART
+@@learn
+Humans type data, so `"  Ada@Gmail.com"` and `"ada@gmail.com"` are different strings to SQL. Clean first, then group:
+
+- `TRIM(x)` drops spaces at both ends
+- `LOWER(x)` makes case consistent
+- `SPLIT_PART(x, '@', 2)` splits on @ and takes the second piece
+
+They nest, and the innermost runs first.
+@@example
+SELECT LOWER(SPLIT_PART(name, ' ', 1)) AS first_name, COUNT(*) AS people
+FROM customers
+GROUP BY first_name;
+@@mission
+Count customers per email provider. Return `domain` (the part after @, lower case, no stray spaces) and `customers`. Biggest first.
+@@start
+SELECT
+FROM customers
+@@hint
+Look at the mess first: SELECT DISTINCT email FROM customers.
+@@hint
+LOWER(SPLIT_PART(TRIM(email), '@', 2)) AS domain
+@@solution
+SELECT LOWER(SPLIT_PART(TRIM(email), '@', 2)) AS domain, COUNT(*) AS customers FROM customers GROUP BY domain ORDER BY customers DESC;
+@@wrong
+SELECT SPLIT_PART(email, '@', 2) AS domain, COUNT(*) AS customers FROM customers GROUP BY domain ORDER BY customers DESC;
+
+@@@ 3.12 the-not-in-trap | The NOT IN trap
+view: table
+cards: NOT EXISTS, IS NULL
+@@learn
+Try this one the obvious way first: `WHERE customer_id NOT IN (SELECT referred_by FROM customers)`. It returns **zero rows**.
+
+Why: `referred_by` contains NULLs. "Is 7 not in (3, 5, NULL)?" SQL answers "I don't know, that NULL might be 7", and WHERE only keeps true.
+
+Fix it by filtering the NULLs out of the subquery, or use `NOT EXISTS`, which doesn't have the problem.
+@@example
+SELECT d.name
+FROM drones AS d
+WHERE NOT EXISTS (
+  SELECT 1 FROM drones AS x WHERE x.lead_id = d.drone_id
+);
+@@show NOT IN meets a NULL
+SELECT d.name
+FROM drones AS d
+WHERE d.drone_id NOT IN (SELECT lead_id FROM drones);
+@@show NOT EXISTS works
+SELECT d.name
+FROM drones AS d
+WHERE NOT EXISTS (
+  SELECT 1 FROM drones AS x WHERE x.lead_id = d.drone_id
+);
+@@mission
+Each customer's `referred_by` holds the id of whoever sent them. Return `customer_id` and `name` for customers who have **never referred anyone**.
+@@start
+SELECT customer_id, name
+FROM customers
+WHERE customer_id NOT IN (SELECT referred_by FROM customers);
+@@hint
+Inside the subquery, add WHERE referred_by IS NOT NULL.
+@@solution
+SELECT c.customer_id, c.name FROM customers AS c WHERE NOT EXISTS (SELECT 1 FROM customers AS x WHERE x.referred_by = c.customer_id);
+
+@@@ 3.13 chain-of-command | Who's in charge here?
+view: table
+cards: SELF JOIN, COALESCE
+@@learn
+A table can join to itself. `drones` has a `lead_id` pointing at another drone in the same table. Use the table twice under two aliases and treat them as two tables: one for the drone, one for its lead.
+
+It's the same shape as "employees who earn more than their manager", an interview regular.
+@@example
+SELECT c.name, r.name AS sent_by
+FROM customers AS c
+JOIN customers AS r ON r.customer_id = c.referred_by;
+@@mission
+Return each drone's name as `drone` and its lead's name as `lead`. The top drone has no lead: show `'nobody'`.
+@@start
+SELECT
+FROM drones AS d
+@@hint
+LEFT JOIN drones AS l ON l.drone_id = d.lead_id. An inner join would lose the top drone.
+@@solution
+SELECT d.name AS drone, COALESCE(l.name, 'nobody') AS lead FROM drones AS d LEFT JOIN drones AS l ON l.drone_id = d.lead_id;
+@@wrong
+SELECT d.name AS drone, l.name AS lead FROM drones AS d JOIN drones AS l ON l.drone_id = d.lead_id;
+
+@@@ 3.14 change-the-farm | Change the farm
+view: table
+write: yes
+cards: INSERT, UPDATE, DELETE
+@@learn
+So far you've only read data. Three verbs change it:
+
+- `INSERT INTO t (cols) VALUES (...)` adds rows
+- `UPDATE t SET col = ... WHERE ...` edits rows
+- `DELETE FROM t WHERE ...` removes rows
+
+Forget the WHERE and it hits **every row**. The habit that saves careers: write it as a SELECT with the same WHERE first, look at the rows, then swap in UPDATE or DELETE.
+
+This level runs on a throwaway copy, so break things.
+@@example
+INSERT INTO drones (drone_id, name, model, flights, kg_carried)
+VALUES (13, 'Mango', 'scout', 0, 0);
+
+UPDATE drones SET battery_pct = 100 WHERE model = 'scout';
+@@mission
+Write two statements, each ending in a semicolon.
+
+1. Add a crop: `'kale'`, family `'leaf'`, 55 days to harvest, seed cost 0.30, price per kg 3.20.
+2. Raise `price_per_kg` by 10% for every crop in the `'root'` family.
+@@start
+INSERT INTO crops (crop, family, days_to_harvest, seed_cost, price_per_kg)
+VALUES
+
+UPDATE crops
+@@hint
+SET price_per_kg = price_per_kg * 1.10 WHERE family = 'root'
+@@probe
+SELECT crop, family, days_to_harvest, seed_cost, ROUND(price_per_kg, 4) AS price_per_kg FROM crops ORDER BY crop
+@@solution
+INSERT INTO crops (crop, family, days_to_harvest, seed_cost, price_per_kg) VALUES ('kale', 'leaf', 55, 0.30, 3.20);
+UPDATE crops SET price_per_kg = price_per_kg * 1.10 WHERE family = 'root';
+@@wrong
+INSERT INTO crops (crop, family, days_to_harvest, seed_cost, price_per_kg) VALUES ('kale', 'leaf', 55, 0.30, 3.20);
+UPDATE crops SET price_per_kg = price_per_kg * 1.10;
+
+@@@ 3.15 the-underwriter | Boss: The underwriter's question
+view: bars
+boss: yes
+order: frequency
+@@learn
+Insurance vocabulary you'll hear on day one:
+
+- **Exposure**: policy-years on the books. A 3-month policy is 0.25.
+- **Frequency**: claims ÷ exposure
+- **Severity**: money paid ÷ number of claims
+
+A half-year policy with one claim is riskier than a full-year policy with one claim. That's why you divide by exposure and not by the number of policies.
+@@mission
+"Is irrigation worth a discount?" asks the underwriter.
+
+Return one row per `irrigated` value with: `policies` (count), `exposure` (sum, 2 decimals), `claims` (how many), `frequency` (claims ÷ exposure, 3 decimals) and `severity` (paid ÷ claims, 2 decimals). Highest frequency first.
+
+Mind the fan-out.
+@@start
+-- given:
+-- asked: one row per ...
+
+@@hint
+CTE first: per policy_id, COUNT(*) and SUM(amount) from claims.
+@@hint
+LEFT JOIN it to policies, then group by irrigated.
+@@debrief
+In one line: irrigated farms file 0.22 claims per policy-year against 0.54 for the rest, so yes, there's a case for a discount. The size of each claim is about the same.
+@@solution
+WITH per_policy AS (SELECT policy_id, COUNT(*) AS n, SUM(amount) AS paid FROM claims GROUP BY policy_id)
+SELECT p.irrigated, COUNT(*) AS policies, ROUND(SUM(p.exposure), 2) AS exposure, SUM(k.n) AS claims,
+       ROUND(SUM(k.n) / SUM(p.exposure), 3) AS frequency, ROUND(SUM(k.paid) / SUM(k.n), 2) AS severity
+FROM policies AS p LEFT JOIN per_policy AS k ON k.policy_id = p.policy_id GROUP BY p.irrigated ORDER BY frequency DESC;
+@@wrong
+SELECT p.irrigated, COUNT(*) AS policies, ROUND(SUM(p.exposure), 2) AS exposure, COUNT(k.claim_id) AS claims, ROUND(COUNT(k.claim_id) / SUM(p.exposure), 3) AS frequency, ROUND(SUM(k.amount) / COUNT(k.claim_id), 2) AS severity FROM policies AS p LEFT JOIN claims AS k ON k.policy_id = p.policy_id GROUP BY p.irrigated ORDER BY frequency DESC;

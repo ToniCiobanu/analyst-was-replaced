@@ -1,0 +1,17 @@
+# Secret: the login key for the browser version (made on first run)
+.farm/web/key
+
+# Yours: progress, answers and files the game makes as you play
+.farm/save.json*
+/levels/
+/my-solutions/
+/sandbox/
+
+# Installed or built on each machine
+.farm/bin/
+.farm/venv
+.farm/farm.vsix
+__pycache__/
+START_HERE.html
+START_HERE_files/
+.env*

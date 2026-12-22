@@ -1,0 +1,324 @@
+@world 2 | silo | The Silo | sql
+@blurb Thousands of rows go in, one number per group comes out. This is most of the job.
+@needs 1.12
+@sprint 1.3 SQL: GROUP BY, CASE WHEN, conversion rates
+
+@@@ 2.01 three-ways-to-count | Three ways to count
+view: table
+cards: COUNT
+@@learn
+Aggregates squash many rows into one number. `COUNT` has three forms, and interviewers love the difference:
+
+- `COUNT(*)` counts rows
+- `COUNT(water)` counts rows where water **isn't NULL**
+- `COUNT(DISTINCT crop)` counts different values
+@@example
+SELECT COUNT(*)                    AS customers,
+       COUNT(referred_by)          AS referred,
+       COUNT(DISTINCT city)        AS cities
+FROM customers;
+@@mission
+From `plots`, return one row with three columns: `tiles` (all rows), `working_sensors` (tiles with a water reading) and `crops` (how many different crops).
+@@start
+SELECT
+FROM plots;
+@@hint
+Each column uses a different form of COUNT. No WHERE needed.
+@@solution
+SELECT COUNT(*) AS tiles, COUNT(water) AS working_sensors, COUNT(DISTINCT crop) AS crops FROM plots;
+@@wrong
+SELECT COUNT(*) AS tiles, COUNT(*) AS working_sensors, COUNT(DISTINCT crop) AS crops FROM plots;
+
+@@@ 2.02 weigh-it | Weigh the harvest
+view: table
+cards: SUM, AVG, MIN, MAX
+@@learn
+`SUM`, `AVG`, `MIN` and `MAX` do what they say, and all of them skip NULLs.
+
+That matters for AVG: it divides by the number of non-NULL values, not the number of rows. If missing should count as zero, say so with `AVG(COALESCE(x, 0))`.
+@@example
+SELECT MIN(price_per_kg)            AS cheapest,
+       ROUND(AVG(price_per_kg), 2)  AS average
+FROM crops;
+@@show One row out
+SELECT MIN(price_per_kg)            AS cheapest,
+       ROUND(AVG(price_per_kg), 2)  AS average
+FROM crops;
+@@show What NULL does to AVG
+SELECT AVG(water)              AS skips_nulls,
+       AVG(COALESCE(water, 0)) AS null_is_zero
+FROM plots
+WHERE plot_id <= 5;
+@@mission
+The table `harvests` has one row per harvest. Return one row: `total_kg`, `avg_kg` (both rounded to 1 decimal), `smallest` and `biggest`, all from the `kg` column.
+@@start
+SELECT
+FROM harvests;
+@@hint
+ROUND(SUM(kg), 1) AS total_kg, and the same pattern for the average.
+@@solution
+SELECT ROUND(SUM(kg), 1) AS total_kg, ROUND(AVG(kg), 1) AS avg_kg, MIN(kg) AS smallest, MAX(kg) AS biggest FROM harvests;
+
+@@@ 2.03 one-pile-per-crop | One pile per crop
+view: bars
+cards: GROUP BY
+@@learn
+`GROUP BY crop` splits the rows into piles, one per crop. Each aggregate then runs once per pile.
+
+The rule: every column in SELECT is either in the GROUP BY or inside an aggregate. Break it and you get "must appear in the GROUP BY clause".
+@@example
+SELECT city, COUNT(*) AS customers
+FROM customers
+GROUP BY city;
+@@mission
+How much of each crop did the farm harvest? Return `crop` and `total_kg` (sum of `kg`, 1 decimal) from `harvests`.
+@@start
+SELECT crop,
+FROM harvests
+@@hint
+Aggregate kg in the SELECT, then GROUP BY the one plain column.
+@@solution
+SELECT crop, ROUND(SUM(kg), 1) AS total_kg FROM harvests GROUP BY crop;
+
+@@@ 2.04 piles-in-piles | Piles inside piles
+view: table
+order: crop, grade
+cards: GROUP BY
+@@learn
+Group by two columns and you get one row per **combination**. Ask yourself "one row per what?" before writing any query. The answer is your GROUP BY.
+
+That question has a name in data teams: the **grain** of the result.
+@@example
+SELECT channel, status, COUNT(*) AS orders
+FROM orders
+GROUP BY channel, status
+ORDER BY channel, status;
+@@mission
+One row per crop and grade from `harvests`: `crop`, `grade` and `harvests` (how many). Sort by crop, then grade.
+@@start
+SELECT
+FROM harvests
+@@hint
+The same two columns go in SELECT, GROUP BY and ORDER BY.
+@@solution
+SELECT crop, grade, COUNT(*) AS harvests FROM harvests GROUP BY crop, grade ORDER BY crop, grade;
+
+@@@ 2.05 busy-tiles | Overworked tiles
+view: field
+cards: HAVING
+@@learn
+`WHERE` filters **rows**, before grouping. `HAVING` filters **groups**, after the aggregates exist. That's why `WHERE COUNT(*) > 15` is an error.
+
+Rule of thumb: if the condition has an aggregate in it, it goes in HAVING.
+@@example
+SELECT city, COUNT(*) AS customers
+FROM customers
+GROUP BY city
+HAVING COUNT(*) >= 15;
+@@mission
+Soil wears out after too many harvests. Return `plot_id` and `times` (number of harvests) for tiles harvested 15 times or more.
+@@start
+SELECT plot_id,
+FROM harvests
+@@hint
+One row per plot_id, then keep the groups whose COUNT(*) is at least 15.
+@@solution
+SELECT plot_id, COUNT(*) AS times FROM harvests GROUP BY plot_id HAVING COUNT(*) >= 15;
+@@wrong
+SELECT plot_id, COUNT(*) AS times FROM harvests GROUP BY plot_id HAVING COUNT(*) > 15;
+
+@@@ 2.06 rows-then-groups | Rows first, groups second
+view: bars
+order: a_kg
+cards: HAVING, WHERE
+@@learn
+SQL doesn't run in the order you type it. It runs:
+
+FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
+
+That order explains most confusing errors. WHERE can't see an aggregate or an alias. ORDER BY can, because it runs near the end.
+@@example
+SELECT channel, SUM(kg) AS late_kg
+FROM orders
+WHERE status = 'late'
+GROUP BY channel
+HAVING SUM(kg) > 100
+ORDER BY late_kg DESC;
+@@mission
+Which drones bring in serious top-grade weight? Using only grade `'A'` harvests, return `drone_id` and `a_kg` (total kg, 1 decimal) for drones above 3,000 kg. Highest first.
+@@start
+SELECT drone_id,
+FROM harvests
+@@hint
+The grade condition is about rows. The 3,000 condition is about groups.
+@@hint
+WHERE grade = 'A' ... GROUP BY drone_id ... HAVING SUM(kg) > 3000 ... ORDER BY a_kg DESC
+@@solution
+SELECT drone_id, ROUND(SUM(kg), 1) AS a_kg FROM harvests WHERE grade = 'A' GROUP BY drone_id HAVING SUM(kg) > 3000 ORDER BY a_kg DESC;
+@@wrong
+SELECT drone_id, ROUND(SUM(kg), 1) AS a_kg FROM harvests GROUP BY drone_id HAVING SUM(kg) > 3000 ORDER BY a_kg DESC;
+
+@@@ 2.07 sorting-bins | Sorting bins
+view: bars
+cards: CASE WHEN
+@@learn
+`CASE WHEN` is SQL's if/else. It checks top to bottom and the first true branch wins, so put the narrowest condition first. `ELSE` catches the rest. Leave ELSE out and the leftovers become NULL.
+
+You can group by the bucket you just made. DuckDB, Postgres and Snowflake let you use the alias in GROUP BY. SQL Server and Oracle make you repeat the whole CASE.
+@@example
+SELECT CASE
+         WHEN price_per_kg < 2 THEN 'cheap'
+         WHEN price_per_kg < 5 THEN 'middle'
+         ELSE 'premium'
+       END AS tier,
+       COUNT(*) AS crops
+FROM crops
+GROUP BY tier;
+@@mission
+Sort the tiles in `plots` by `growth`: `'sprout'` under 30, `'growing'` from 30 to 99, `'ripe'` at 100. Return `stage` and `tiles` (the count).
+@@start
+SELECT CASE
+
+       END AS stage,
+FROM plots
+@@hint
+Three branches. With the smallest first, the second only needs growth < 100.
+@@solution
+SELECT CASE WHEN growth < 30 THEN 'sprout' WHEN growth < 100 THEN 'growing' ELSE 'ripe' END AS stage, COUNT(*) AS tiles FROM plots GROUP BY stage;
+@@wrong
+SELECT CASE WHEN growth <= 30 THEN 'sprout' WHEN growth < 90 THEN 'growing' ELSE 'ripe' END AS stage, COUNT(*) AS tiles FROM plots GROUP BY stage;
+
+@@@ 2.08 a-rate-is-an-average | A rate is an average
+view: bars
+order: a_pct
+cards: AVG, CASE WHEN
+@@learn
+Turn yes/no into 1/0 and take the average. The average of 1, 0, 0, 1 is 0.5, so half said yes. Conversion, churn, default and late rates are all this one trick.
+
+`100.0 * AVG(CASE WHEN cond THEN 1 ELSE 0 END)` gives a percentage.
+
+Interview trap: in Postgres and SQL Server, `5 / 10` is `0`, because both are integers. Writing `100.0 *` forces decimals everywhere. DuckDB's `/` already gives decimals, so it won't warn you.
+@@example
+SELECT channel,
+       ROUND(100.0 * AVG(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 1) AS cancel_pct
+FROM orders
+GROUP BY channel;
+@@mission
+Which crops come in at top quality most often? Return `crop` and `a_pct`: the percent of its harvests with grade `'A'`, 1 decimal, highest first.
+@@start
+SELECT crop,
+FROM harvests
+@@hint
+Same as the example: swap the column you group by and the condition inside CASE.
+@@solution
+SELECT crop, ROUND(100.0 * AVG(CASE WHEN grade = 'A' THEN 1 ELSE 0 END), 1) AS a_pct FROM harvests GROUP BY crop ORDER BY a_pct DESC;
+
+@@@ 2.09 side-by-side | Side by side
+view: table
+cards: CASE WHEN, FILTER
+@@learn
+Put a CASE inside a SUM and you can count or add only some rows, in its own column. That turns rows into columns, a pivot table in plain SQL.
+
+`SUM(CASE WHEN size = 'large' THEN kg ELSE 0 END) AS large_kg`
+
+DuckDB and Postgres also accept `SUM(kg) FILTER (WHERE size = 'large')`. The CASE version works everywhere, so learn it first.
+@@example
+SELECT channel,
+       SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
+       SUM(CASE WHEN status = 'late'      THEN 1 ELSE 0 END) AS late
+FROM orders
+GROUP BY channel;
+@@mission
+One row per `crop` from `harvests`, with `a_kg`, `b_kg` and `c_kg`: total kg in each grade, 1 decimal.
+@@start
+SELECT crop,
+FROM harvests
+GROUP BY crop;
+@@hint
+Three nearly identical lines. Only the grade letter and the alias change.
+@@solution
+SELECT crop, ROUND(SUM(CASE WHEN grade = 'A' THEN kg ELSE 0 END), 1) AS a_kg, ROUND(SUM(CASE WHEN grade = 'B' THEN kg ELSE 0 END), 1) AS b_kg, ROUND(SUM(CASE WHEN grade = 'C' THEN kg ELSE 0 END), 1) AS c_kg FROM harvests GROUP BY crop;
+
+@@@ 2.10 grounded-drones | Grounded drones
+view: bars
+cards: NULLIF, COALESCE
+@@learn
+Dividing by zero crashes the query in Postgres and SQL Server. In DuckDB it returns Infinity, which is worse, because nobody notices.
+
+`NULLIF(x, 0)` turns 0 into NULL, and anything divided by NULL is NULL. Then `COALESCE(value, 0)` swaps a NULL for whatever you choose. Together they're the standard safe division.
+@@example
+SELECT channel,
+       ROUND(SUM(kg) / NULLIF(COUNT(CASE WHEN status = 'late' THEN 1 END), 0), 1) AS kg_per_late_order
+FROM orders
+GROUP BY channel;
+@@mission
+Two drones have never flown. From `drones`, return `name` and `kg_per_flight`: `kg_carried` divided by `flights`, 1 decimal. Drones with no flights should show 0.
+@@start
+SELECT name,
+FROM drones;
+@@hint
+Wrap flights in NULLIF so the division gives NULL instead of blowing up.
+@@hint
+COALESCE(ROUND(kg_carried / NULLIF(flights, 0), 1), 0)
+@@solution
+SELECT name, COALESCE(ROUND(kg_carried / NULLIF(flights, 0), 1), 0) AS kg_per_flight FROM drones;
+@@wrong
+SELECT name, ROUND(kg_carried / flights, 1) AS kg_per_flight FROM drones;
+
+@@@ 2.11 small-medium-large | Small, medium, large
+view: bars
+order: size
+cards: ORDER BY, CASE WHEN
+@@learn
+Text sorts alphabetically, so sizes come out large, medium, small and months start at April. To force your own order, give each value a number with a CASE **inside ORDER BY**. The number never shows up in the result.
+@@example
+SELECT status, COUNT(*) AS orders
+FROM orders
+GROUP BY status
+ORDER BY CASE status
+           WHEN 'delivered' THEN 1
+           WHEN 'late'      THEN 2
+           ELSE 3
+         END;
+@@mission
+Return `size` and `orders` (the count) from `orders`, sorted small, medium, large.
+@@start
+SELECT size, COUNT(*) AS orders
+FROM orders
+GROUP BY size
+@@hint
+ORDER BY CASE size WHEN 'small' THEN 1 ... END
+@@solution
+SELECT size, COUNT(*) AS orders FROM orders GROUP BY size ORDER BY CASE size WHEN 'small' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END;
+@@wrong
+SELECT size, COUNT(*) AS orders FROM orders GROUP BY size ORDER BY size;
+
+@@@ 2.12 real-money | Boss: 45,211 real phone calls
+view: bars
+boss: yes
+order: conv_pct
+@@learn
+The farm's bank wants help. This table is real: `bank` holds a Portuguese bank's calls selling term deposits, the same file as your Stats Sprint.
+
+`y` is TRUE when the client said yes. `y::INT` turns TRUE into 1 and FALSE into 0.
+@@mission
+Does education go with saying yes, among clients who have money to deposit?
+
+Using only clients with `balance` above 0, return `education`, `clients` (the count) and `conv_pct` (percent who said yes, 1 decimal). Drop groups with fewer than 2,000 clients. Highest rate first.
+@@start
+-- given:
+-- asked: one row per ...
+
+SELECT
+FROM bank
+@@hint
+Rows filter: balance > 0. Groups filter: at least 2,000 clients.
+@@hint
+ROUND(100.0 * AVG(y::INT), 1) AS conv_pct
+@@debrief
+In one line: clients with a university-level education said yes 15.9% of the time, against 9.3% for primary, among clients with money in the account. That's an association. It doesn't say education causes it.
+@@solution
+SELECT education, COUNT(*) AS clients, ROUND(100.0 * AVG(y::INT), 1) AS conv_pct
+FROM bank WHERE balance > 0 GROUP BY education HAVING COUNT(*) >= 2000 ORDER BY conv_pct DESC;
+@@wrong
+SELECT education, COUNT(*) AS clients, ROUND(100.0 * AVG(y::INT), 1) AS conv_pct FROM bank GROUP BY education HAVING COUNT(*) >= 2000 ORDER BY conv_pct DESC;

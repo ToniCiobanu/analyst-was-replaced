@@ -1,0 +1,176 @@
+@world 6 | paintbarn | The Paint Barn | r
+@blurb ggplot2. Nobody reads your code. They read the chart, and the title above it.
+@needs 5.18
+@sprint 1.5 R: ggplot2 + Quarto report
+
+@@@ 6.01 one-tall-spike | The shape of a claim
+view: plot
+plot: geom=GeomHistogram; vars=amount
+cards: ggplot, aes, geom_histogram
+@@learn
+Every ggplot has three parts: **data**, **aes()** (which column goes where) and a **geom** (the shape to draw). Layers are added with `+`, not `|>`. That's the number one typo.
+
+A histogram shows how one number is spread out. Try a few `bins` values, since too few hides the shape and too many turns it to noise.
+@@example
+ggplot(harvests, aes(x = kg)) +
+  geom_histogram(bins = 30)
+@@mission
+Draw a histogram of claim `amount` from `claims`. Look at the shape: that long right tail is why insurers quote medians.
+@@start
+library(tidyverse)
+
+ggplot(claims, aes(x = )) +
+@@hint
+Fill in the column, then add geom_histogram().
+@@solution
+library(tidyverse)
+ggplot(claims, aes(x = amount)) + geom_histogram(bins = 30)
+
+@@@ 6.02 sorted-bars | Bars in order
+view: plot
+plot: geom=GeomCol; vars=crop,total_kg; bars=yes
+cards: geom_col, fct_reorder
+@@learn
+For a value you've already computed, use `geom_col()`. (`geom_bar()` counts rows for you, and mixing them up gives a grey blank chart.)
+
+Bars should be sorted by value, not by alphabet. `fct_reorder(crop, total_kg)` sorts one column by another. Put the names on the **y** axis so long labels stay readable.
+@@example
+customers |>
+  count(city) |>
+  ggplot(aes(x = n, y = fct_reorder(city, n))) +
+  geom_col()
+@@mission
+Draw a sorted bar chart of `total_kg` harvested per `crop`: crops on y, total_kg on x.
+@@start
+library(tidyverse)
+
+harvests |>
+  group_by(crop) |>
+  summarise(total_kg = sum(kg)) |>
+@@hint
+Inside aes(): x = total_kg, y = fct_reorder(crop, total_kg)
+@@must
+reorder :: The bars aren't sorted yet. Wrap crop in fct_reorder(crop, total_kg).
+@@solution
+library(tidyverse)
+harvests |> group_by(crop) |> summarise(total_kg = sum(kg)) |> ggplot(aes(x = total_kg, y = fct_reorder(crop, total_kg))) + geom_col()
+
+@@@ 6.03 two-clouds | Two clouds
+view: plot
+plot: geom=GeomPoint; vars=water_l,yield_kg,fertilized
+cards: geom_point, aes
+@@learn
+A scatter plot compares two numbers. Map a third column to `colour` and you can see groups.
+
+Inside `aes()` means "take it from the data": `aes(colour = soil)`. Outside means "a fixed value": `geom_point(colour = "tomato")`. Put a fixed colour inside aes() and you get a strange pink legend.
+@@example
+ggplot(trials, aes(x = sun_hours, y = yield_kg, colour = soil)) +
+  geom_point(alpha = 0.6)
+@@mission
+From `trials`, plot `yield_kg` (y) against `water_l` (x), coloured by `fertilized`. You should see two clouds with different slopes. Remember that for World 7.
+@@start
+library(tidyverse)
+
+ggplot(trials,
+@@hint
+Three things go in aes(): x, y and colour.
+@@solution
+library(tidyverse)
+ggplot(trials, aes(x = water_l, y = yield_kg, colour = fertilized)) + geom_point()
+
+@@@ 6.04 over-time | Over time
+view: plot
+plot: geom=GeomLine; vars=month,kg
+cards: geom_line
+@@learn
+Time goes on x, and a line connects the dots. `geom_line() + geom_point()` shows where the actual data points are.
+
+Honest-axis rule: bars must start at zero, because their length is the message. Lines don't have to, but say so if the axis is zoomed in.
+@@example
+orders |>
+  count(week = floor_date(order_date, "week")) |>
+  ggplot(aes(x = week, y = n)) +
+  geom_line()
+@@mission
+Plot total `kg` harvested per `month` as a line, using `harvests`.
+@@start
+library(tidyverse)
+
+harvests |>
+  mutate(month = floor_date(harvested_on, "month")) |>
+@@hint
+summarise kg per month before you call ggplot.
+@@solution
+library(tidyverse)
+harvests |> mutate(month = floor_date(harvested_on, "month")) |> group_by(month) |> summarise(kg = sum(kg)) |> ggplot(aes(x = month, y = kg)) + geom_line()
+
+@@@ 6.05 squash-the-tail | Squash the tail
+view: plot
+plot: geom=GeomBoxplot; vars=cause,amount; scale=log
+cards: geom_boxplot, scale_y_log10
+@@learn
+A box plot compares spreads: the line is the median, the box is the middle 50%, and dots are outliers.
+
+With money, a few huge values squash everything else flat. `scale_y_log10()` spaces 10, 100 and 1,000 evenly so you can see the boxes. Logs of zero and negatives don't exist, and ggplot drops those rows with a warning. If that happens, say so in the report.
+@@example
+ggplot(orders, aes(x = size, y = kg)) +
+  geom_boxplot() +
+  scale_y_log10()
+@@mission
+Box plots of claim `amount` (y) by `cause` (x), on a log scale.
+@@start
+library(tidyverse)
+
+@@hint
+Same as the example with different data and columns.
+@@solution
+library(tidyverse)
+ggplot(claims, aes(x = cause, y = amount)) + geom_boxplot() + scale_y_log10()
+
+@@@ 6.06 small-multiples | Small multiples
+view: plot
+plot: geom=GeomPoint; vars=water_l,yield_kg; facet=soil
+cards: facet_wrap, geom_smooth
+@@learn
+Too many colours on one chart? Split it. `facet_wrap(~soil)` draws one small panel per group, all on the same axes, so they compare fairly.
+
+`geom_smooth(method = "lm")` adds a straight fitted line with its uncertainty band.
+@@example
+ggplot(harvests, aes(x = kg)) +
+  geom_histogram(bins = 25) +
+  facet_wrap(~grade)
+@@mission
+Plot `yield_kg` (y) against `water_l` (x) from `trials` as points, one panel per `soil`.
+@@start
+library(tidyverse)
+
+@@hint
+geom_point() + facet_wrap(~soil)
+@@solution
+library(tidyverse)
+ggplot(trials, aes(x = water_l, y = yield_kg)) + geom_point() + facet_wrap(~soil)
+
+@@@ 6.07 the-headline | Boss: The headline
+view: plot
+boss: yes
+plot: geom=GeomCol; vars=channel,late_rate; scale=percent; title=yes; bars=yes
+@@learn
+"Grade by crop" names the topic. "Seven in ten pumpkin harvests are top grade" gives the answer. Managers read titles and nothing else, so **the title states the finding**.
+
+`labs(title = , x = , y = )` sets the words. `scale_x_continuous(labels = scales::percent)` turns 0.12 into 12%.
+@@mission
+Make a chart you could put in front of a manager.
+
+From `orders`, compute `late_rate` per `channel` (share with status `"late"`, as a fraction like 0.12). Draw sorted bars, format the rate axis as percent, and write a title that states what the chart **shows**, not what it's about. Check the title is true.
+@@start
+library(tidyverse)
+
+@@hint
+Build it in layers and save between each: summarise, geom_col, reorder, scale, labs.
+@@must
+reorder :: Sort the bars with fct_reorder(channel, late_rate).
+@@solution
+library(tidyverse)
+orders |> group_by(channel) |> summarise(late_rate = mean(status == "late")) |>
+  ggplot(aes(x = late_rate, y = fct_reorder(channel, late_rate))) + geom_col() +
+  scale_x_continuous(labels = scales::percent) + labs(title = "App orders arrive late more often than phone orders", x = "Late orders", y = NULL)

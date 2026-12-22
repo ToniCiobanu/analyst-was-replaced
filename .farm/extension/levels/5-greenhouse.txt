@@ -1,0 +1,468 @@
+@world 5 | greenhouse | The Greenhouse | r
+@blurb The same ideas in R. The tidyverse verbs are SQL clauses with better names.
+@needs 2.12
+@sprint 1.4 R: tidyverse / dplyr basics
+
+@@@ 5.01 hello-vectors | Hello, vectors
+view: table
+cards: mean, na.rm, c
+@@learn
+R's basic unit is the **vector**: a column of values. `c(4, 8, 15)` makes one. `plots$water` pulls one out of a table.
+
+Functions work on the whole vector at once: `mean(x)`, `sum(x)`, `length(x)`. If any value is missing, the answer is `NA`, because R refuses to guess. `na.rm = TRUE` says "ignore the missing ones".
+
+The farm's tables are already loaded. The value of your **last line** is your answer.
+@@example
+max(harvests$kg)
+median(claims$amount)
+@@mission
+What's the average `water` across the tiles in `plots`, ignoring dead sensors? End with that one number.
+@@start
+
+@@hint
+mean(plots$water) gives NA. Add the argument that removes missing values.
+@@solution
+mean(plots$water, na.rm = TRUE)
+
+@@@ 5.02 the-pipe | And then...
+view: field
+cards: |>, filter, select
+@@learn
+`library(tidyverse)` loads the toolkit: dplyr, ggplot2, tidyr and friends.
+
+The pipe `|>` means "and then". `plots |> filter(growth == 100)` reads "take plots, and then keep rows where growth is 100".
+
+- `filter()` is WHERE. It compares with **two** equals signs.
+- `select()` is SELECT. It picks columns.
+
+Conditions separated by commas are ANDed together.
+@@example
+crops |>
+  filter(family == "fruit", seed_cost < 1.5) |>
+  select(crop, seed_cost)
+@@mission
+Harvest the ripe sunflowers: `growth` 100 and `crop` `"sunflower"`. Keep only `plot_id` and `crop`.
+@@start
+library(tidyverse)
+
+plots |>
+@@hint
+filter() with two conditions, a pipe, then select().
+@@solution
+library(tidyverse)
+plots |> filter(growth == 100, crop == "sunflower") |> select(plot_id, crop)
+
+@@@ 5.03 top-shelf | Top shelf
+view: bars
+order: price_per_kg
+cards: arrange, desc, slice_head
+@@learn
+`arrange()` is ORDER BY, and `desc()` flips it. `slice_head(n = 5)` is LIMIT.
+
+`slice_max(price_per_kg, n = 5)` does both in one step, and by default it keeps ties, so you can get more than 5 rows back.
+@@example
+drones |>
+  arrange(desc(flights)) |>
+  slice_head(n = 3) |>
+  select(name, flights)
+@@mission
+Return the 4 most expensive crops by `price_per_kg`: columns `crop` and `price_per_kg`, dearest first.
+@@start
+library(tidyverse)
+
+crops |>
+@@hint
+arrange, then slice_head, then select.
+@@solution
+library(tidyverse)
+crops |> arrange(desc(price_per_kg)) |> slice_head(n = 4) |> select(crop, price_per_kg)
+
+@@@ 5.04 make-a-column | Make a column
+view: bars
+cards: mutate, round
+@@learn
+`mutate()` adds a column, or replaces one. It's `SELECT expr AS name`. Later lines inside the same mutate can use columns made in earlier ones, which SQL can't do.
+@@example
+drones |>
+  mutate(
+    tonnes = kg_carried / 1000,
+    tonnes = round(tonnes, 2)
+  ) |>
+  select(name, tonnes)
+@@mission
+For each row in `crops`, add `margin` (`price_per_kg` minus `seed_cost`) and `margin_pct` (margin as a percent of price, 1 decimal). Return `crop`, `margin` and `margin_pct`.
+@@start
+library(tidyverse)
+
+crops |>
+@@hint
+margin_pct = round(100 * margin / price_per_kg, 1) can sit right under margin.
+@@solution
+library(tidyverse)
+crops |> mutate(margin = price_per_kg - seed_cost, margin_pct = round(100 * margin / price_per_kg, 1)) |> select(crop, margin, margin_pct)
+
+@@@ 5.05 summarise-it | Piles again
+view: bars
+cards: group_by, summarise, n
+@@learn
+`group_by()` then `summarise()` is GROUP BY with aggregates. `n()` is COUNT(*), and `n_distinct(x)` is COUNT(DISTINCT x).
+
+After grouping by two or more columns the result **stays grouped**, which causes odd bugs later. Add `.groups = "drop"`, or use `summarise(..., .by = c(a, b))` and skip group_by altogether.
+@@example
+customers |>
+  group_by(city) |>
+  summarise(customers = n(), first_joined = min(joined_on))
+@@mission
+From `harvests`, one row per `crop`: `harvests` (count), `total_kg` and `avg_kg`, the last two rounded to 1 decimal.
+@@start
+library(tidyverse)
+
+harvests |>
+@@hint
+Three lines inside summarise(): n(), sum(kg), mean(kg).
+@@solution
+library(tidyverse)
+harvests |> group_by(crop) |> summarise(harvests = n(), total_kg = round(sum(kg), 1), avg_kg = round(mean(kg), 1))
+
+@@@ 5.06 bins-in-r | Bins, in R
+view: bars
+cards: case_when, count
+@@learn
+`case_when()` is CASE WHEN. Each line is `condition ~ value`, the first match wins, and `.default =` is the ELSE. You'll also see the older spelling `TRUE ~ value`.
+
+`count(stage)` is shorthand for group_by + summarise(n = n()). Name the column with `name = `.
+@@example
+crops |>
+  mutate(tier = case_when(
+    price_per_kg < 2 ~ "cheap",
+    price_per_kg < 5 ~ "middle",
+    .default = "premium"
+  )) |>
+  count(tier, name = "crops")
+@@mission
+Label tiles by `water`: `"dry"` below 30, `"ok"` from 30 to 69, `"wet"` at 70 and up, and `"no sensor"` when it's missing. Return `moisture` and `tiles` (count).
+@@start
+library(tidyverse)
+
+plots |>
+@@hint
+NA < 30 is NA, not TRUE, so missing values fall through to .default. Catch them first with is.na(water).
+@@solution
+library(tidyverse)
+plots |> mutate(moisture = case_when(is.na(water) ~ "no sensor", water < 30 ~ "dry", water < 70 ~ "ok", .default = "wet")) |> count(moisture, name = "tiles")
+@@wrong
+library(tidyverse)
+plots |> mutate(moisture = case_when(water < 30 ~ "dry", water < 70 ~ "ok", .default = "wet")) |> count(moisture, name = "tiles")
+@@wrong
+library(tidyverse)
+plots |> mutate(moisture = case_when(is.na(water) ~ "no sensor", water < 30 ~ "dry", water <= 70 ~ "ok", .default = "wet")) |> count(moisture, name = "tiles")
+
+@@@ 5.07 true-is-one | TRUE is 1
+view: bars
+order: late_pct
+cards: mean, summarise
+@@learn
+In R, TRUE counts as 1 and FALSE as 0. So `mean(status == "late")` is the share of rows that are late. No CASE needed.
+
+`sum(status == "late")` is the count. This one trick covers conversion, churn, default and claim rates.
+@@example
+harvests |>
+  group_by(grade) |>
+  summarise(big_pct = round(100 * mean(kg > 50), 1))
+@@mission
+From `orders`, return `channel` and `late_pct` (percent of orders with status `"late"`, 1 decimal), highest first.
+@@start
+library(tidyverse)
+
+orders |>
+@@hint
+group_by, summarise with mean of a comparison, then arrange(desc()).
+@@solution
+library(tidyverse)
+orders |> group_by(channel) |> summarise(late_pct = round(100 * mean(status == "late"), 1)) |> arrange(desc(late_pct))
+
+@@@ 5.08 factors | Teach R your order
+view: bars
+order: size
+cards: factor
+@@learn
+A **factor** is text with a built-in order. `factor(size, levels = c("small", "medium", "large"))` makes every table, sort and chart use that order. It's the cleaner version of ORDER BY CASE.
+
+Any value you leave out of `levels` turns into NA without a warning, so check the spelling.
+@@example
+harvests |>
+  mutate(grade = factor(grade, levels = c("C", "B", "A"))) |>
+  count(grade)
+@@mission
+Return `size` and `n` (number of orders) from `orders`, in the order small, medium, large.
+@@start
+library(tidyverse)
+
+orders |>
+@@hint
+mutate the factor, then count(size). count() sorts by factor level.
+@@solution
+library(tidyverse)
+orders |> mutate(size = factor(size, levels = c("small", "medium", "large"))) |> count(size)
+@@wrong
+library(tidyverse)
+orders |> count(size)
+
+@@@ 5.09 joins-in-r | Joins, in R
+view: bars
+order: revenue
+cards: left_join, inner_join
+@@learn
+`left_join(orders, crops, by = "crop")` is LEFT JOIN. In a pipe: `orders |> left_join(crops, by = "crop")`. If the key has different names, use `by = join_by(a == b)`.
+
+dplyr warns you about many-to-many joins, which is fan-out. Add `relationship = "many-to-one"` and it becomes an error if the right-hand key isn't unique. That's a free safety check.
+@@example
+harvests |>
+  left_join(drones, by = "drone_id", relationship = "many-to-one") |>
+  group_by(model) |>
+  summarise(kg = sum(kg))
+@@mission
+Revenue per crop family from `"delivered"` orders. Join `orders` to `crops`, then return `family` and `revenue` (sum of kg × price_per_kg, 2 decimals), highest first.
+@@start
+library(tidyverse)
+
+orders |>
+@@hint
+filter → left_join → group_by(family) → summarise → arrange
+@@solution
+library(tidyverse)
+orders |> filter(status == "delivered") |> left_join(crops, by = "crop") |> group_by(family) |> summarise(revenue = round(sum(kg * price_per_kg), 2)) |> arrange(desc(revenue))
+
+@@@ 5.10 anti-join | Who's missing?
+view: table
+cards: anti_join
+@@learn
+`anti_join(a, b)` keeps the rows of `a` that have **no match** in `b`. It's the LEFT JOIN ... IS NULL pattern in one word.
+
+It's also the best join debugger there is: run it to see exactly which rows are about to fall out.
+@@example
+drones |>
+  anti_join(harvests, by = "drone_id") |>
+  select(name)
+@@mission
+Return `policy_id` and `region` for policies that have never had a claim.
+@@start
+library(tidyverse)
+
+policies |>
+@@hint
+anti_join(claims, by = "policy_id"), then select.
+@@solution
+library(tidyverse)
+policies |> anti_join(claims, by = "policy_id") |> select(policy_id, region)
+
+@@@ 5.11 wide-to-long | Untangle the rain chart
+view: table
+cards: pivot_longer
+@@learn
+Spreadsheets love one column per month. R, SQL and every charting tool want one **row** per observation. That's called tidy data.
+
+`pivot_longer(jun:sep, names_to = "month", values_to = "mm")` stacks those columns: the headers go into `month`, the cells go into `mm`.
+@@example
+crops |>
+  select(crop, seed_cost, price_per_kg) |>
+  pivot_longer(c(seed_cost, price_per_kg), names_to = "what", values_to = "dollars")
+@@mission
+`rain_wide` has a `zone` and one column per month. Make it long: `zone`, `month` and `mm`.
+@@start
+library(tidyverse)
+
+rain_wide |>
+@@hint
+Pivot every column except zone. You can write that as -zone.
+@@solution
+library(tidyverse)
+rain_wide |> pivot_longer(-zone, names_to = "month", values_to = "mm")
+
+@@@ 5.12 long-to-wide | Back to a grid
+view: table
+cards: pivot_wider
+@@learn
+`pivot_wider()` goes the other way: one column's values become headers. Good for a table a human will read, bad for further analysis.
+
+Combinations that never happened come out as NA. `values_fill = 0` fills them, when zero is the truth.
+@@example
+orders |>
+  count(channel, status) |>
+  pivot_wider(names_from = status, values_from = n, values_fill = 0)
+@@mission
+From `plots`, count tiles per `crop` and `soil`, then spread the soils into columns. Return `crop`, `clay`, `loam` and `sand`, with 0 where there are none.
+@@start
+library(tidyverse)
+
+plots |>
+@@hint
+count(crop, soil), then pivot_wider with names_from = soil.
+@@solution
+library(tidyverse)
+plots |> count(crop, soil) |> pivot_wider(names_from = soil, values_from = n, values_fill = 0)
+
+@@@ 5.13 dates-in-r | Dates, in R
+view: bars
+order: month
+cards: floor_date, ymd
+@@learn
+`lubridate` comes with the tidyverse. `ymd("2026-03-09")` reads a date, and `floor_date(d, "month")` is DATE_TRUNC. `month(d, label = TRUE)` and `wday(d, label = TRUE)` give named months and weekdays.
+
+Subtracting two dates gives a "difftime". Wrap it in `as.numeric()` before doing maths with it.
+@@example
+customers |>
+  mutate(week = floor_date(joined_on, "week")) |>
+  count(week, name = "signups")
+@@mission
+From `claims`, return `month` (first day of the month of `claim_date`), `claims` (count) and `paid` (sum of `amount`, 2 decimals), oldest first.
+@@start
+library(tidyverse)
+
+claims |>
+@@hint
+Make month in mutate(), then group and summarise. Grouped output is already sorted.
+@@solution
+library(tidyverse)
+claims |> mutate(month = floor_date(claim_date, "month")) |> group_by(month) |> summarise(claims = n(), paid = round(sum(amount), 2))
+
+@@@ 5.14 strings-in-r | Strings, in R
+view: bars
+order: customers
+cards: str_trim, str_to_lower, str_remove
+@@learn
+`stringr` functions all start with `str_`: `str_trim()`, `str_to_lower()`, `str_detect(x, "abc")`, `str_remove(x, pattern)`, `str_extract(x, pattern)`.
+
+Patterns are **regex**. The bits you'll use most: `.` any character, `*` zero or more, `+` one or more, `\\d` a digit, `^` start, `$` end. So `".*@"` means "everything up to and including the @".
+@@example
+plots |>
+  mutate(supplier = str_extract(seed_batch, "^[A-Z]+")) |>
+  count(supplier)
+@@mission
+Do the mailing list again, in R. Return `domain` (the cleaned, lower-case part after @) and `customers` (count), biggest first.
+@@start
+library(tidyverse)
+
+customers |>
+@@hint
+email |> str_trim() |> str_to_lower() |> str_remove(".*@")
+@@hint
+count(domain, name = "customers", sort = TRUE)
+@@solution
+library(tidyverse)
+customers |> mutate(domain = email |> str_trim() |> str_to_lower() |> str_remove(".*@")) |> count(domain, name = "customers", sort = TRUE)
+
+@@@ 5.15 market-day | The market's spreadsheet
+view: table
+cards: clean_names, parse_number
+@@learn
+Real files have headers like `Price ($/kg)` and numbers stored as `"$2,450"`. Two helpers fix most of it:
+
+- `janitor::clean_names()` turns headers into snake_case
+- `parse_number()` (from readr) pulls the number out of text, commas and dollar signs included
+
+The `::` means "this function from that package", handy when you need just one thing. Run `glimpse(market_raw)` first and look at the types.
+@@example
+tibble(`Total Sold!` = c("1,200 kg", "$950")) |>
+  janitor::clean_names() |>
+  mutate(total_sold = parse_number(total_sold))
+@@mission
+Clean `market_raw`. Return four columns: `crop_name` (lower case, no stray spaces), `month`, `price_kg` and `kg_sold`, with the last two as real numbers.
+@@start
+library(tidyverse)
+
+market_raw |>
+@@hint
+clean_names() gives you exactly those four names. Then one mutate with three lines.
+@@solution
+library(tidyverse)
+market_raw |> janitor::clean_names() |> mutate(crop_name = str_to_lower(str_trim(crop_name)), price_kg = parse_number(price_kg), kg_sold = parse_number(kg_sold))
+
+@@@ 5.16 look-back | Look back, in R
+view: bars
+order: month
+cards: lag, cumsum
+@@learn
+Window functions in dplyr are just functions inside `mutate()`: `lag(x)`, `lead(x)`, `cumsum(x)`, `row_number()`, `min_rank()`, `dense_rank()`.
+
+`group_by()` before the mutate plays the part of PARTITION BY. They use the row order you give them, so **arrange first**.
+@@example
+flight_days |>
+  count(flew_on, name = "drones") |>
+  arrange(flew_on) |>
+  mutate(change = drones - lag(drones))
+@@mission
+From `harvests`, return `month`, `kg` (month total, 1 decimal), `change` (kg minus the previous month's kg, 1 decimal) and `silo_kg` (running total, 1 decimal). Oldest first. Round at the very end.
+@@start
+library(tidyverse)
+
+harvests |>
+  mutate(month = floor_date(harvested_on, "month")) |>
+@@hint
+summarise to one row per month, then mutate with lag() and cumsum().
+@@hint
+Last line: mutate(across(where(is.numeric), \(x) round(x, 1)))
+@@solution
+library(tidyverse)
+harvests |> mutate(month = floor_date(harvested_on, "month")) |> group_by(month) |> summarise(kg = sum(kg)) |> arrange(month) |> mutate(change = kg - lag(kg), silo_kg = cumsum(kg)) |> mutate(across(c(kg, change, silo_kg), \(x) round(x, 1)))
+
+@@@ 5.17 write-your-own | Write your own function
+view: bars
+cards: function, map_dbl
+@@learn
+Copied the same code twice? Make it a function:
+
+`to_lb <- function(kg) { kg * 2.205 }`
+
+The last value is what it returns. Then `purrr::map_dbl(df, f)` runs f on **every column** and gives back one number each. (`map()` returns a list, `map_chr()` returns text.)
+
+A missing-values report is the first thing to run on any new dataset.
+@@example
+spread <- function(x) max(x) - min(x)
+
+crops |>
+  select(seed_cost, price_per_kg) |>
+  map_dbl(spread)
+@@mission
+Write a function `missing_pct` that takes a vector and returns the percent of values that are `NA`, rounded to 1 decimal. Then run it on every column of `customers` with `map_dbl`. End with that result.
+@@start
+library(tidyverse)
+
+missing_pct <- function(x) {
+
+}
+@@hint
+is.na(x) gives TRUE/FALSE. The mean of that is the share missing.
+@@must
+map_dbl :: Use map_dbl() to run your function over the columns.
+@@solution
+library(tidyverse)
+missing_pct <- function(x) { round(100 * mean(is.na(x)), 1) }
+customers |> map_dbl(missing_pct)
+
+@@@ 5.18 same-calls-new-tools | Boss: Same calls, new tools
+view: table
+boss: yes
+order: conv_pct
+@@learn
+Back to the 45,211 real calls, in R. One difference from SQL: here `y`, `housing` and `loan` are the **text** `"yes"` and `"no"`, not TRUE and FALSE. Checking types with `glimpse(bank)` is always step one.
+@@mission
+Do existing debts go with saying no?
+
+Return one row per combination of `housing` (housing loan) and `loan` (personal loan): both columns, `clients` (count) and `conv_pct` (percent with y `"yes"`, 1 decimal). Leave out anyone with a negative `balance`. Highest rate first.
+@@start
+library(tidyverse)
+
+# given:
+# asked: one row per ...
+
+@@hint
+filter(balance >= 0), then group by two columns with .groups = "drop".
+@@debrief
+In one line: clients with no loans converted at 18.7%, three times the 6.1% of clients with both.
+@@solution
+library(tidyverse)
+bank |> filter(balance >= 0) |> group_by(housing, loan) |> summarise(clients = n(), conv_pct = round(100 * mean(y == "yes"), 1), .groups = "drop") |> arrange(desc(conv_pct))
+@@wrong
+library(tidyverse)
+bank |> filter(balance > 0) |> group_by(housing, loan) |> summarise(clients = n(), conv_pct = round(100 * mean(y == "yes"), 1), .groups = "drop") |> arrange(desc(conv_pct))

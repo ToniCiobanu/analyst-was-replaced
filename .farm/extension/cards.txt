@@ -1,0 +1,142 @@
+# name ¦ language ¦ what it does ¦ how to use it
+SELECT ¦ sql ¦ Picks the columns to return. ¦ SELECT col_a, col_b FROM t
+FROM ¦ sql ¦ Names the table to read. ¦ FROM plots AS p
+WHERE ¦ sql ¦ Keeps rows where the condition is true. Runs before grouping. ¦ WHERE growth = 100
+AND ¦ sql ¦ Both conditions must be true. Runs before OR. ¦ WHERE a = 1 AND b = 2
+OR ¦ sql ¦ Either condition is enough. Bracket it when mixing with AND. ¦ WHERE (a = 1 OR a = 2) AND b = 3
+IN ¦ sql ¦ Matches any value in a list. ¦ WHERE crop IN ('corn', 'wheat')
+BETWEEN ¦ sql ¦ A range that includes both ends. ¦ WHERE water BETWEEN 40 AND 60
+LIKE ¦ sql ¦ Matches a text pattern. % is any run of characters, _ is exactly one. ¦ WHERE seed_batch LIKE 'RX%'
+IS NULL ¦ sql ¦ Finds missing values. = NULL never matches. ¦ WHERE water IS NULL
+DISTINCT ¦ sql ¦ Removes repeated rows from the result. ¦ SELECT DISTINCT crop FROM plots
+ORDER BY ¦ sql ¦ Sorts the result. Add DESC for biggest first. ¦ ORDER BY kg DESC, harvest_id
+LIMIT ¦ sql ¦ Keeps the first n rows. SQL Server uses SELECT TOP n. ¦ LIMIT 10
+AS ¦ sql ¦ Names a column or table. ¦ SELECT kg * 2.2 AS lb
+ROUND ¦ sql ¦ Rounds to n decimals. ¦ ROUND(AVG(kg), 1)
+COUNT ¦ sql ¦ Counts rows (*), non-missing values (col), or different values (DISTINCT col). ¦ COUNT(DISTINCT customer_id)
+SUM ¦ sql ¦ Adds up a column. Skips NULLs. ¦ SUM(kg)
+AVG ¦ sql ¦ The mean of the non-NULL values. ¦ AVG(kg)
+MIN ¦ sql ¦ The smallest value. Works on dates and text too. ¦ MIN(order_date)
+MAX ¦ sql ¦ The largest value. ¦ MAX(kg)
+GROUP BY ¦ sql ¦ Makes one row per group. ¦ SELECT crop, SUM(kg) FROM harvests GROUP BY crop
+HAVING ¦ sql ¦ Filters groups after aggregating. ¦ HAVING COUNT(*) > 10
+CASE WHEN ¦ sql ¦ If/else. The first true branch wins. ¦ CASE WHEN x < 10 THEN 'low' ELSE 'high' END
+FILTER ¦ sql ¦ Aggregates only some rows. DuckDB and Postgres. ¦ SUM(kg) FILTER (WHERE grade = 'A')
+NULLIF ¦ sql ¦ Turns a chosen value into NULL. Makes division safe. ¦ x / NULLIF(y, 0)
+COALESCE ¦ sql ¦ The first value that isn't NULL. ¦ COALESCE(total, 0)
+JOIN ¦ sql ¦ Matches rows from two tables. Drops rows with no match. ¦ FROM orders AS o JOIN customers AS c ON c.customer_id = o.customer_id
+LEFT JOIN ¦ sql ¦ Keeps every row on the left, with NULLs where nothing matched. ¦ FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.customer_id
+NOT EXISTS ¦ sql ¦ True when the subquery finds nothing. Safe with NULLs, unlike NOT IN. ¦ WHERE NOT EXISTS (SELECT 1 FROM orders AS o WHERE o.customer_id = c.customer_id)
+SUBQUERY ¦ sql ¦ A query in brackets that runs first. ¦ WHERE kg > (SELECT AVG(kg) FROM harvests)
+WITH ¦ sql ¦ Names a step (a CTE) so the next one can use it like a table. ¦ WITH totals AS (SELECT ...) SELECT * FROM totals
+UNION ALL ¦ sql ¦ Stacks one result under another and keeps duplicates. ¦ SELECT a FROM t UNION ALL SELECT b FROM u
+DATE_TRUNC ¦ sql ¦ Snaps a date to the start of its month, week, quarter or year. ¦ DATE_TRUNC('month', order_date)
+DATE_DIFF ¦ sql ¦ How many days (or months) lie between two dates. ¦ date_diff('day', start_date, claim_date)
+TRIM ¦ sql ¦ Removes spaces from both ends. ¦ TRIM(email)
+LOWER ¦ sql ¦ Makes text lower case. ¦ LOWER(email)
+SPLIT_PART ¦ sql ¦ Splits text and takes the nth piece. ¦ SPLIT_PART(email, '@', 2)
+SELF JOIN ¦ sql ¦ Joins a table to itself under two aliases. ¦ FROM drones AS d LEFT JOIN drones AS l ON l.drone_id = d.lead_id
+INSERT ¦ sql ¦ Adds rows. ¦ INSERT INTO crops (crop, family) VALUES ('kale', 'leaf')
+UPDATE ¦ sql ¦ Edits rows. Without WHERE it edits all of them. ¦ UPDATE crops SET seed_cost = 0.4 WHERE crop = 'corn'
+DELETE ¦ sql ¦ Removes rows. Run it as a SELECT first. ¦ DELETE FROM crops WHERE crop = 'cactus'
+OVER ¦ sql ¦ Turns an aggregate into a window: does the maths, keeps every row. ¦ SUM(kg) OVER (ORDER BY month)
+PARTITION BY ¦ sql ¦ Restarts the window for each group. ¦ AVG(kg) OVER (PARTITION BY crop)
+ROW_NUMBER ¦ sql ¦ Numbers rows 1, 2, 3 in each group. Ties are split arbitrarily. ¦ ROW_NUMBER() OVER (PARTITION BY crop ORDER BY kg DESC)
+RANK ¦ sql ¦ Ranks with gaps after ties: 1, 2, 2, 4. ¦ RANK() OVER (ORDER BY orders DESC)
+DENSE_RANK ¦ sql ¦ Ranks without gaps: 1, 2, 2, 3. ¦ DENSE_RANK() OVER (ORDER BY orders DESC)
+QUALIFY ¦ sql ¦ Filters on a window function. DuckDB, Snowflake, BigQuery, Databricks, Teradata. ¦ QUALIFY ROW_NUMBER() OVER (PARTITION BY crop ORDER BY kg DESC) <= 3
+LAG ¦ sql ¦ The value from the previous row. LEAD looks ahead. ¦ LAG(kg) OVER (ORDER BY month)
+ROWS BETWEEN ¦ sql ¦ Sets which nearby rows a window uses. ¦ AVG(kg) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+GENERATE_SERIES ¦ sql ¦ Makes a run of numbers or dates, such as a calendar. ¦ generate_series(DATE '2025-01-01', DATE '2025-12-01', INTERVAL 1 MONTH)
+GAPS AND ISLANDS ¦ sql ¦ The streak trick: date minus row number is constant inside a streak. ¦ flew_on - CAST(ROW_NUMBER() OVER (ORDER BY flew_on) AS INT)
+PERCENTILE_CONT ¦ sql ¦ The median (0.5) or any percentile. ¦ PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount)
+RECURSIVE ¦ sql ¦ A CTE that feeds on itself, for hierarchies and series. ¦ WITH RECURSIVE tree AS (start UNION ALL step)
+c ¦ r ¦ Makes a vector. ¦ c(4, 8, 15)
+mean ¦ r ¦ The average. The mean of TRUE/FALSE is a rate. ¦ mean(status == "late")
+na.rm ¦ r ¦ Tells a function to ignore missing values. ¦ mean(x, na.rm = TRUE)
+|> ¦ r ¦ The pipe. Read it as "and then". ¦ plots |> filter(growth == 100)
+filter ¦ r ¦ Keeps rows. SQL's WHERE. ¦ filter(growth == 100, crop == "corn")
+select ¦ r ¦ Keeps columns. ¦ select(plot_id, crop)
+arrange ¦ r ¦ Sorts rows. SQL's ORDER BY. ¦ arrange(desc(kg))
+desc ¦ r ¦ Flips a sort to biggest first. ¦ arrange(desc(kg))
+slice_head ¦ r ¦ Takes the first n rows. SQL's LIMIT. ¦ slice_head(n = 5)
+mutate ¦ r ¦ Adds or changes a column. ¦ mutate(lb = kg * 2.205)
+round ¦ r ¦ Rounds to n decimals. ¦ round(x, 1)
+group_by ¦ r ¦ Splits into groups for the next verb. ¦ group_by(crop)
+summarise ¦ r ¦ Squashes each group to one row. ¦ summarise(total = sum(kg), n = n())
+n ¦ r ¦ The number of rows in the group. ¦ summarise(orders = n())
+case_when ¦ r ¦ SQL's CASE WHEN. ¦ case_when(x < 10 ~ "low", .default = "high")
+count ¦ r ¦ Shortcut for group_by and summarise(n = n()). ¦ count(crop, sort = TRUE)
+factor ¦ r ¦ Text with an order you choose. ¦ factor(size, levels = c("small", "medium", "large"))
+left_join ¦ r ¦ SQL's LEFT JOIN. ¦ left_join(crops, by = "crop", relationship = "many-to-one")
+inner_join ¦ r ¦ Keeps only rows that match on both sides. ¦ inner_join(crops, by = "crop")
+anti_join ¦ r ¦ Keeps rows with no match on the other side. ¦ anti_join(claims, by = "policy_id")
+pivot_longer ¦ r ¦ Wide to long: headers become values. ¦ pivot_longer(-zone, names_to = "month", values_to = "mm")
+pivot_wider ¦ r ¦ Long to wide: values become headers. ¦ pivot_wider(names_from = grade, values_from = n, values_fill = 0)
+floor_date ¦ r ¦ SQL's DATE_TRUNC. ¦ floor_date(order_date, "month")
+ymd ¦ r ¦ Reads text as a date. ¦ ymd("2026-03-09")
+str_trim ¦ r ¦ Removes spaces from both ends. ¦ str_trim(email)
+str_to_lower ¦ r ¦ Makes text lower case. ¦ str_to_lower(email)
+str_remove ¦ r ¦ Deletes the part that matches a pattern. ¦ str_remove(email, ".*@")
+clean_names ¦ r ¦ Turns messy headers into snake_case. From janitor. ¦ janitor::clean_names(df)
+parse_number ¦ r ¦ Pulls the number out of text like "$1,200". ¦ parse_number("$1,200")
+lag ¦ r ¦ The previous row's value. ¦ mutate(change = kg - lag(kg))
+cumsum ¦ r ¦ A running total. ¦ mutate(so_far = cumsum(kg))
+function ¦ r ¦ Makes your own function. The last value is returned. ¦ to_lb <- function(kg) kg * 2.205
+map_dbl ¦ r ¦ Runs a function over every column and returns numbers. From purrr. ¦ map_dbl(df, mean)
+ggplot ¦ r ¦ Starts a chart. Add layers with +. ¦ ggplot(df, aes(x, y)) + geom_point()
+aes ¦ r ¦ Maps columns to x, y, colour and so on. ¦ aes(x = month, y = kg, colour = crop)
+geom_histogram ¦ r ¦ Shows how one number is spread out. ¦ geom_histogram(bins = 30)
+geom_col ¦ r ¦ Bars for values you've already computed. ¦ geom_col()
+fct_reorder ¦ r ¦ Sorts a category by a number, for tidy bar charts. ¦ aes(y = fct_reorder(crop, total_kg))
+geom_point ¦ r ¦ A scatter plot. ¦ geom_point(alpha = 0.5)
+geom_line ¦ r ¦ A line over time. ¦ geom_line()
+geom_boxplot ¦ r ¦ Median, middle half and outliers by group. ¦ geom_boxplot()
+scale_y_log10 ¦ r ¦ Puts the y axis on a log scale. ¦ + scale_y_log10()
+facet_wrap ¦ r ¦ One small panel per group. ¦ facet_wrap(~soil)
+geom_smooth ¦ r ¦ Adds a fitted line and its uncertainty. ¦ geom_smooth(method = "lm")
+median ¦ r ¦ The middle value. Honest for skewed data. ¦ median(amount)
+sd ¦ r ¦ Standard deviation, the typical distance from the mean. ¦ sd(amount)
+IQR ¦ r ¦ Width of the middle 50%. ¦ IQR(amount)
+t.test ¦ r ¦ CI for a mean, or compares two means. ¦ t.test(yield_kg ~ fertilized, data = trials)
+tidy ¦ r ¦ Turns test or model output into a table. From broom. ¦ tidy(model, exponentiate = TRUE)
+p-value ¦ r ¦ If there were no real difference, how often you'd see data this extreme. ¦ Report it with an effect size.
+wilcox.test ¦ r ¦ Compares two groups on a skewed number. ¦ wilcox.test(amount ~ group, data = d)
+chisq.test ¦ r ¦ Tests whether two categories are related. ¦ chisq.test(table(a, b))
+prop.test ¦ r ¦ Compares two rates, as in an A/B test. ¦ prop.test(x = c(45, 30), n = c(200, 210))
+lm ¦ r ¦ Linear regression. ¦ lm(yield_kg ~ water_l + soil, data = trials)
+fct_relevel ¦ r ¦ Chooses the baseline category in a model. ¦ fct_relevel(soil, "loam")
+coef ¦ r ¦ The model's numbers as a named vector. ¦ coef(m)["water_l"]
+log ¦ r ¦ Natural log. A logged outcome gives percent effects. ¦ lm(log(premium) ~ acres, data = d)
+exp ¦ r ¦ Undoes log(). Turns log-odds into odds ratios. ¦ (exp(b) - 1) * 100
+initial_split ¦ r ¦ Splits data into train and test. From rsample. ¦ initial_split(d, prop = 0.8, strata = y)
+rmse ¦ r ¦ The typical size of a prediction miss. ¦ sqrt(mean((actual - pred)^2))
+predict ¦ r ¦ Scores new data. Use type = "response" for probabilities. ¦ predict(m, newdata = d, type = "response")
+glm ¦ r ¦ Logistic, Poisson and other regressions. ¦ glm(y ~ x, data = d, family = binomial)
+odds ratio ¦ r ¦ exp() of a logistic coefficient. 1.8 means 80% higher odds. ¦ tidy(m, exponentiate = TRUE)
+tibble ¦ r ¦ Makes a table by hand. ¦ tibble(x = 1:3, y = c("a", "b", "c"))
+precision ¦ r ¦ Of those flagged, the share that were right. ¦ TP / (TP + FP)
+recall ¦ r ¦ Of all real cases, the share you caught. ¦ TP / (TP + FN)
+roc_auc ¦ r ¦ How well a model ranks yes above no. 0.5 is a coin flip. From yardstick. ¦ roc_auc(d, truth, prob)
+ntile ¦ r ¦ Cuts rows into n equal groups. ¦ ntile(desc(prob), 10)
+poisson ¦ r ¦ The model family for counts. ¦ glm(n ~ x, family = poisson)
+offset ¦ r ¦ Accounts for how long each row was exposed. ¦ + offset(log(exposure))
+dict ¦ py ¦ Maps keys to values. ¦ counts[x] = counts.get(x, 0) + 1
+def ¦ py ¦ Makes a function. Don't forget return. ¦ def double(x): return x * 2
+comprehension ¦ py ¦ Builds a list in one line. ¦ [x * 2 for x in xs if x > 0]
+enumerate ¦ py ¦ Position and value together. ¦ for i, x in enumerate(xs):
+mask ¦ py ¦ A True/False column used to filter. Bracket each part. ¦ df[(df["a"] > 1) & (df["b"] < 2)]
+loc ¦ py ¦ Filters rows and picks columns at once. ¦ df.loc[mask, ["a", "b"]]
+groupby ¦ py ¦ GROUP BY with named results. ¦ df.groupby("crop", as_index=False).agg(total=("kg", "sum"))
+sort_values ¦ py ¦ ORDER BY. ¦ df.sort_values("kg", ascending=False)
+assign ¦ py ¦ Adds a column inside a chain. ¦ df.assign(lb=lambda d: d["kg"] * 2.205)
+isna ¦ py ¦ True where a value is missing. ¦ df.isna().sum()
+fillna ¦ py ¦ Fills missing values. ¦ df["water"].fillna(0)
+merge ¦ py ¦ JOIN, with a fan-out alarm. ¦ a.merge(b, on="id", how="left", validate="many_to_one")
+.str ¦ py ¦ Text methods for a whole column. ¦ df["email"].str.strip().str.lower()
+astype ¦ py ¦ Changes a column's type. ¦ df["price"].astype(float)
+pivot_table ¦ py ¦ Excel's PivotTable. ¦ df.pivot_table(index="crop", columns="grade", values="kg", aggfunc="sum")
+shift ¦ py ¦ The previous row's value. LAG. ¦ df["kg"].shift(1)
+to_datetime ¦ py ¦ Reads text as dates. ¦ pd.to_datetime(df["day"])
+cumcount ¦ py ¦ Numbers rows within each group, from 0. ¦ df.groupby("crop").cumcount() + 1
+head ¦ py ¦ The first n rows, or first n per group. ¦ df.groupby("crop").head(3)

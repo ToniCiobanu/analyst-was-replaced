@@ -1,0 +1,387 @@
+@world 8 | workshop | The Workshop | py
+@blurb Python and pandas. The coding round is one easy puzzle, then the same table work again.
+@needs 3.15
+@sprint
+
+@@@ 8.01 tally-marks | Tally marks
+demo: total_length(["corn", "fig", "kale"])
+view: table
+cards: dict, def
+@@learn
+A **dict** maps keys to values: `{"corn": 3}`. Counting things with one is the most reused pattern in Python interviews.
+
+`d.get(key, 0)` returns the value, or 0 if the key isn't there yet. So `d[x] = d.get(x, 0) + 1` counts anything.
+
+`def` makes a function, and `return` hands back the result. Without a return, a function gives back `None`.
+@@example
+def total_length(words):
+    total = 0
+    for w in words:
+        total += len(w)
+    return total
+@@mission
+Write `tally(items)`: it takes a list and returns a dict of how many times each item appears. `tally(["corn", "wheat", "corn"])` gives `{"corn": 2, "wheat": 1}`. The game will test it on lists you haven't seen.
+@@start
+def tally(items):
+    counts = {}
+
+    return counts
+@@hint
+Loop over items. For each one, counts[item] = counts.get(item, 0) + 1.
+@@probe
+tally(["corn", "wheat", "corn"])
+tally([])
+tally([3, 3, 3, 1])
+@@solution
+def tally(items):
+    counts = {}
+    for item in items:
+        counts[item] = counts.get(item, 0) + 1
+    return counts
+@@wrong
+def tally(items):
+    return {"corn": 2, "wheat": 1}
+
+@@@ 8.02 one-line-loop | One-line loop
+view: field
+cards: comprehension
+@@learn
+A **list comprehension** builds a list in one line: `[expression for item in things if condition]`. Read it as "give me *this*, for each *item*, if *condition*".
+
+`tiles` is a list of dicts, one per tile, so `t["crop"]` reads a field.
+
+The value of your **last line** is your answer.
+@@example
+from farm import tiles
+
+[t["crop"] for t in tiles if t["x"] == 0]
+@@mission
+Return a list of the `plot_id` of every tile where `growth` is 100 and `crop` is `"wheat"` or `"corn"`.
+@@start
+from farm import tiles
+
+@@hint
+if t["growth"] == 100 and t["crop"] in ("wheat", "corn")
+@@must
+for\s+\w+\s+in\s+tiles :: Loop over tiles with a comprehension: [... for t in tiles if ...].
+@@solution
+from farm import tiles
+[t["plot_id"] for t in tiles if t["growth"] == 100 and t["crop"] in ("wheat", "corn")]
+
+@@@ 8.03 two-sum | Two crates
+demo: first_repeat([4, 9, 2, 9])
+view: table
+cards: dict, enumerate
+@@learn
+This is LeetCode #1, **Two Sum**, the most asked easy question there is.
+
+Checking every pair works, but it's O(n²): double the list, four times the work. The better way remembers what you've seen. For each number, ask "have I already passed the one that completes it?" Looking something up in a dict is instant, so one pass is enough: O(n).
+
+`enumerate(xs)` gives you the position and the value together.
+@@example
+# first repeated value, using the same "have I seen it?" idea
+def first_repeat(xs):
+    seen = set()
+    for x in xs:
+        if x in seen:
+            return x
+        seen.add(x)
+@@mission
+The drone carries two crates that must weigh exactly `target`. Write `two_crates(weights, target)` returning the two **positions** as a list, smaller first. There's always exactly one answer, and you can't use the same crate twice.
+
+`two_crates([2, 7, 11, 15], 9)` gives `[0, 1]`. It's tested on a list of 20,000 crates, so checking every pair will be too slow.
+@@start
+def two_crates(weights, target):
+    seen = {}  # weight -> position
+
+@@hint
+For each i, w: need = target - w. If need is in seen, return [seen[need], i].
+@@hint
+Store the current weight after the check, not before, or a crate can pair with itself.
+@@probe
+two_crates([2, 7, 11, 15], 9)
+two_crates([3, 2, 4], 6)
+two_crates([3, 3], 6)
+two_crates(list(range(0, 40000, 2)) + [1], 39999)
+@@solution
+def two_crates(weights, target):
+    seen = {}
+    for i, w in enumerate(weights):
+        if target - w in seen:
+            return [seen[target - w], i]
+        seen[w] = i
+@@wrong
+def two_crates(weights, target):
+    for i in range(len(weights)):
+        for j in range(len(weights)):
+            if weights[i] + weights[j] == target:
+                return [i, j]
+
+@@@ 8.04 masks | Masks
+view: field
+cards: mask, loc
+@@learn
+pandas tables are **DataFrames**. `plots["water"] < 30` gives a True/False column called a mask, and `plots[mask]` keeps the True rows. That's WHERE.
+
+Combine masks with `&` and `|`, not `and` / `or`, and put **brackets around each comparison**. Forgetting them is the classic pandas error.
+
+`.loc[mask, ["a", "b"]]` filters rows and picks columns at once.
+@@example
+from farm import crops
+
+crops.loc[(crops["family"] == "fruit") & (crops["seed_cost"] < 1.5), ["crop", "seed_cost"]]
+@@mission
+Return `plot_id` and `water` for `"loam"` tiles with water below 30.
+@@start
+from farm import plots
+
+@@hint
+Two comparisons, each in brackets, joined with &.
+@@solution
+from farm import plots
+plots.loc[(plots["soil"] == "loam") & (plots["water"] < 30), ["plot_id", "water"]]
+
+@@@ 8.05 named-piles | Named piles
+view: bars
+order: total_kg
+cards: groupby, sort_values
+@@learn
+`groupby` with **named aggregation** reads like SQL:
+
+`df.groupby("crop", as_index=False).agg(total=("kg", "sum"), n=("kg", "size"))`
+
+The new name goes on the left, then (column, function). `as_index=False` keeps crop as a normal column. `sort_values("total", ascending=False)` is ORDER BY DESC.
+
+`"size"` counts rows and `"count"` skips missing values: COUNT(*) against COUNT(col).
+@@example
+from farm import customers
+
+customers.groupby("city", as_index=False).agg(customers=("customer_id", "size"))
+@@mission
+From `harvests`, return `crop`, `harvests` (row count) and `total_kg` (sum of `kg`, rounded to 1 decimal). Biggest total first.
+@@start
+from farm import harvests
+
+@@hint
+Finish with .round(1).sort_values("total_kg", ascending=False). Wrap a long chain in brackets to split it over lines.
+@@solution
+from farm import harvests
+harvests.groupby("crop", as_index=False).agg(harvests=("kg", "size"), total_kg=("kg", "sum")).round(1).sort_values("total_kg", ascending=False)
+
+@@@ 8.06 a-rate-again | A rate, one more time
+view: bars
+order: late_pct
+cards: assign, groupby
+@@learn
+Third language, same trick: make a True/False column and average it.
+
+`.assign(new=...)` adds a column inside a chain, like mutate(). Inside it, `lambda d: d["x"]` means "the table as it is at this point".
+
+Editing a filtered slice instead (`df[mask]["x"] = 1`) does nothing useful. Chaining with assign avoids that whole mess.
+@@example
+from farm import harvests
+
+(harvests
+  .assign(big=lambda d: d["kg"] > 50)
+  .groupby("grade", as_index=False)
+  .agg(big_share=("big", "mean")))
+@@mission
+From `orders`, return `size` and `late_pct`: the percent of orders with status `"late"`, 1 decimal, highest first.
+@@start
+from farm import orders
+
+@@hint
+assign a late column as 100 * (d["status"] == "late"), then its mean is already a percent.
+@@solution
+from farm import orders
+orders.assign(late=lambda d: 100 * (d["status"] == "late")).groupby("size", as_index=False).agg(late_pct=("late", "mean")).round(1).sort_values("late_pct", ascending=False)
+
+@@@ 8.07 mind-the-gaps | Mind the gaps
+view: table
+cards: isna, fillna
+@@learn
+`df.isna()` gives True where a value is missing. `.sum()` counts them per column and `.mean()` gives the share.
+
+Then decide, on purpose: drop the rows (`dropna(subset=["water"])`), fill them (`fillna(...)`), or leave them. Filling with a group's own median beats one number for everybody:
+
+`df.groupby("g")["x"].transform("median")` returns the group's median lined up with every original row.
+@@example
+from farm import customers
+
+customers.isna().sum()
+@@mission
+Fill each missing `water` in `plots` with the **median water of tiles with the same soil**. Then return one row per `soil` with `avg_water` (mean after filling, 2 decimals).
+@@start
+from farm import plots
+
+@@hint
+soil_median = plots.groupby("soil")["water"].transform("median")
+@@hint
+plots.assign(water=plots["water"].fillna(soil_median)), then groupby and mean.
+@@solution
+from farm import plots
+soil_median = plots.groupby("soil")["water"].transform("median")
+plots.assign(water=plots["water"].fillna(soil_median)).groupby("soil", as_index=False).agg(avg_water=("water", "mean")).round(2)
+
+@@@ 8.08 merge-carefully | Merge carefully
+view: bars
+order: revenue
+cards: merge
+@@learn
+`merge` is JOIN: `orders.merge(customers, on="customer_id", how="left")`. The default is `how="inner"`, which drops non-matches silently.
+
+Add `validate="many_to_one"` and pandas raises an error if the right side has duplicate keys. That's a fan-out alarm in one argument, and interviewers notice when you use it.
+@@example
+from farm import harvests, drones
+
+(harvests
+  .merge(drones, on="drone_id", how="left", validate="many_to_one")
+  .groupby("model", as_index=False)["kg"].sum())
+@@mission
+Return `city` and `revenue` (kg × price_per_kg over `"delivered"` orders, 2 decimals), highest first. You'll need `orders`, `customers` and `crops`. Use `validate` on both merges.
+@@start
+from farm import orders, customers, crops
+
+@@hint
+Two merges in a row, then .assign(revenue=lambda d: d["kg"] * d["price_per_kg"]).
+@@must
+validate :: Add validate="many_to_one" to your merges.
+@@solution
+from farm import orders, customers, crops
+(orders[orders["status"] == "delivered"].merge(customers, on="customer_id", how="left", validate="many_to_one").merge(crops, on="crop", how="left", validate="many_to_one")
+ .assign(revenue=lambda d: d["kg"] * d["price_per_kg"]).groupby("city", as_index=False).agg(revenue=("revenue", "sum")).round(2).sort_values("revenue", ascending=False))
+
+@@@ 8.09 scrub-the-text | Scrub the text
+view: table
+cards: .str, astype
+@@learn
+Text methods live behind `.str`: `.str.strip()`, `.str.lower()`, `.str.replace("$", "")`, `.str.split("@").str[1]`.
+
+`astype(float)` converts text to numbers, but fails on `"$2.50"` and `"1,200"`, so strip those characters first. `pd.to_numeric(x, errors="coerce")` turns anything unreadable into missing instead of crashing. Count how many it made.
+
+`rename(columns={"Old Name": "new_name"})` fixes headers.
+@@example
+import pandas as pd
+
+pd.Series([" $1,250 ", "$90"]).str.strip().str.replace("$", "").str.replace(",", "").astype(float)
+@@mission
+Clean `market_raw` (columns `Crop Name`, `Month`, `Price ($/kg)`, `Kg Sold`). Return `crop` (stripped, lower case), `month`, `price` and `kg_sold`, the last two as numbers.
+@@start
+from farm import market_raw
+
+m = market_raw.rename(columns={
+    "Crop Name": "crop", "Month": "month",
+    "Price ($/kg)": "price", "Kg Sold": "kg_sold",
+})
+
+@@hint
+m.assign(crop=..., price=..., kg_sold=...) with .str methods in each.
+@@solution
+from farm import market_raw
+m = market_raw.rename(columns={"Crop Name": "crop", "Month": "month", "Price ($/kg)": "price", "Kg Sold": "kg_sold"})
+m.assign(crop=m["crop"].str.strip().str.lower(), price=m["price"].str.replace("$", "").astype(float), kg_sold=m["kg_sold"].str.replace(",", "").astype(float))
+
+@@@ 8.10 pivot | Pivot
+view: table
+cards: pivot_table
+@@learn
+`pivot_table` is Excel's PivotTable: `index` for rows, `columns` for headers, `values` and `aggfunc` for the middle. `fill_value=0` handles empty cells.
+
+`.reset_index()` turns the row labels back into a normal column. `melt()` goes the other way, wide to long.
+@@example
+from farm import orders
+
+orders.pivot_table(index="channel", columns="status", values="order_id", aggfunc="count", fill_value=0).reset_index()
+@@mission
+From `harvests`, return one row per `crop` with columns `A`, `B` and `C`: total `kg` in each grade, 1 decimal, 0 if none. `crop` must be a normal column.
+@@start
+from farm import harvests
+
+@@hint
+index="crop", columns="grade", values="kg", aggfunc="sum", then .round(1).reset_index().
+@@solution
+from farm import harvests
+harvests.pivot_table(index="crop", columns="grade", values="kg", aggfunc="sum", fill_value=0).round(1).reset_index()
+
+@@@ 8.11 shift-it | Shift it
+view: bars
+order: month
+cards: shift, to_datetime
+@@learn
+The pandas window functions: `shift(1)` is LAG, `cumsum()` is a running total, `rolling(7).mean()` is a moving average, `rank(method="dense")` is DENSE_RANK. Put a `groupby` in front for PARTITION BY.
+
+Dates need the right type first: `pd.to_datetime(col)`. Then `.dt.strftime("%Y-%m")` gives a month label that sorts correctly.
+@@example
+from farm import flight_days
+
+daily = flight_days.groupby("flew_on", as_index=False).size()
+daily.assign(yesterday=daily["size"].shift(1))
+@@mission
+From `harvests`, return `month` (like `"2026-03"`), `kg` (month total, 1 decimal) and `growth_pct` (percent change from the month before, 1 decimal). Oldest first.
+@@start
+from farm import harvests
+
+monthly = (harvests
+  .assign(month=harvests["harvested_on"].dt.strftime("%Y-%m"))
+@@hint
+growth_pct = 100 * (kg / kg.shift(1) - 1). pct_change() does the same.
+@@solution
+from farm import harvests
+monthly = harvests.assign(month=harvests["harvested_on"].dt.strftime("%Y-%m")).groupby("month", as_index=False).agg(kg=("kg", "sum"))
+monthly.assign(growth_pct=100 * (monthly["kg"] / monthly["kg"].shift(1) - 1)).round(1)
+
+@@@ 8.12 podium-again | The podium, in pandas
+view: table
+order: crop, rn
+cards: cumcount, head
+@@learn
+Top N per group, pandas style: sort first, then `groupby("crop").head(3)` takes the first 3 rows of each group. Shorter than SQL.
+
+Need the rank as a column? `groupby("crop").cumcount() + 1` numbers rows within each group, which is ROW_NUMBER.
+@@example
+from farm import customers
+
+customers.sort_values(["joined_on", "customer_id"]).groupby("city").head(1)[["city", "name"]]
+@@mission
+Return the 2 heaviest harvests per `crop`: `crop`, `rn` (1 or 2), `harvest_id` and `kg`. Ties go to the lower harvest_id. Sort by crop, then rn.
+@@start
+from farm import harvests
+
+@@hint
+sort_values(["crop", "kg", "harvest_id"], ascending=[True, False, True])
+@@hint
+After sorting: assign rn with groupby("crop").cumcount() + 1, then keep rn <= 2.
+@@solution
+from farm import harvests
+h = harvests.sort_values(["crop", "kg", "harvest_id"], ascending=[True, False, True])
+h = h.assign(rn=h.groupby("crop").cumcount() + 1)
+h.loc[h["rn"] <= 2, ["crop", "rn", "harvest_id", "kg"]]
+
+@@@ 8.13 monday-report | Boss: The Monday report
+view: table
+boss: yes
+order: city
+@@learn
+The kind of request that lands at 9:05 on a Monday. Nothing here is new. The hard part is keeping the grain straight: some columns are per customer, some are per order.
+@@mission
+One row per `city`, sorted A to Z:
+
+- `customers`: everyone who lives there, including those who never ordered
+- `orders`: orders that weren't `"cancelled"`
+- `late_pct`: percent of those orders with status `"late"`, 1 decimal
+- `kg_per_customer`: kg on those orders ÷ `customers`, 1 decimal
+@@start
+from farm import orders, customers
+
+# given:
+# asked: one row per ...
+
+@@hint
+Build two small tables, one per city from customers and one per city from orders, then merge them.
+@@solution
+from farm import orders, customers
+people = customers.groupby("city", as_index=False).agg(customers=("customer_id", "size"))
+o = orders[orders["status"] != "cancelled"].merge(customers, on="customer_id", how="left", validate="many_to_one")
+o = o.assign(late=100 * (o["status"] == "late")).groupby("city", as_index=False).agg(orders=("order_id", "size"), late_pct=("late", "mean"), kg=("kg", "sum"))
+r = people.merge(o, on="city", how="left", validate="one_to_one")
+r.assign(kg_per_customer=r["kg"] / r["customers"]).round(1)[["city", "customers", "orders", "late_pct", "kg_per_customer"]].sort_values("city")

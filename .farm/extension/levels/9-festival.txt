@@ -1,0 +1,84 @@
+@world 9 | festival | The Harvest Festival | sql
+@blurb One question, three languages, the same answer each time. Then one last query.
+@needs 4.15, 7.18, 8.13
+@sprint
+
+@@@ 9.01 in-sql | The question, in SQL
+view: table
+order: conv_pct
+@@learn
+When two tools give the same number, both are probably right. You'll answer one question in SQL, R and Python, and all three have to match.
+@@mission
+Does the time of month matter? From `bank`, bucket `day` into `'early'` (1 to 10), `'middle'` (11 to 20) and `'late'` (21 and up). For clients with no personal loan (`loan` is false), return `part`, `housing`, `clients` and `conv_pct` (1 decimal), one row per part and housing value, highest rate first.
+@@start
+SELECT
+FROM bank
+@@hint
+WHERE NOT loan, then a CASE you group by together with housing.
+@@solution
+SELECT CASE WHEN day <= 10 THEN 'early' WHEN day <= 20 THEN 'middle' ELSE 'late' END AS part, housing, COUNT(*) AS clients, ROUND(100.0 * AVG(y::INT), 1) AS conv_pct
+FROM bank WHERE NOT loan GROUP BY part, housing ORDER BY conv_pct DESC;
+
+@@@ 9.02 in-r | The question, in R
+lang: r
+view: table
+order: conv_pct
+@@learn
+Same question. In R, `housing`, `loan` and `y` are `"yes"` and `"no"`.
+@@mission
+Same table as 9.01, in R: `part`, `housing`, `clients` and `conv_pct` (1 decimal), for clients whose `loan` is `"no"`, highest rate first.
+@@start
+library(tidyverse)
+
+bank |>
+@@hint
+filter → mutate with case_when → group_by two columns → summarise → arrange
+@@solution
+library(tidyverse)
+bank |> filter(loan == "no") |> mutate(part = case_when(day <= 10 ~ "early", day <= 20 ~ "middle", .default = "late")) |> group_by(part, housing) |> summarise(clients = n(), conv_pct = round(100 * mean(y == "yes"), 1), .groups = "drop") |> arrange(desc(conv_pct))
+
+@@@ 9.03 in-python | The question, in Python
+lang: py
+view: table
+order: conv_pct
+@@learn
+Last time. `np.select([cond1, cond2], [value1, value2], default=...)` is Python's CASE WHEN.
+@@mission
+Same table again, in pandas: `part`, `housing`, `clients` and `conv_pct` (1 decimal), for clients whose `loan` is `"no"`, highest rate first.
+@@start
+import numpy as np
+from farm import bank
+
+@@hint
+b = bank[bank["loan"] == "no"], then assign part with np.select and yes as 100 * (y == "yes").
+@@debrief
+Three languages, one answer: early-month clients with no housing loan converted at 20.0%. When tools agree, you can stop checking and start explaining.
+@@solution
+import numpy as np
+from farm import bank
+b = bank[bank["loan"] == "no"]
+b = b.assign(part=np.select([b["day"] <= 10, b["day"] <= 20], ["early", "middle"], default="late"), yes=100 * (b["y"] == "yes"))
+b.groupby(["part", "housing"], as_index=False).agg(clients=("yes", "size"), conv_pct=("yes", "mean")).round(1).sort_values("conv_pct", ascending=False)
+
+@@@ 9.04 replaced | Boss: Un-replaced
+view: table
+boss: yes
+order: channel, month
+@@learn
+The drone can fly any query in the world. It has never once known which query to write. That part is your job, and it always was.
+@@mission
+The last request. For each sales `channel` and `month` of 2026, show how delivered revenue is moving.
+
+Return `channel`, `month`, `revenue` (kg × price_per_kg over `'delivered'` orders, 2 decimals), `growth_pct` (change from that channel's previous month, 1 decimal) and `share_pct` (that channel's percent of the month's total revenue, 1 decimal). Sort by channel, then month.
+@@start
+-- given:
+-- asked: one row per ...
+
+@@hint
+One CTE for revenue per channel and month. Then two windows: LAG partitioned by channel, SUM partitioned by month.
+@@solution
+WITH rev AS (SELECT o.channel, DATE_TRUNC('month', o.order_date) AS month, SUM(o.kg * cr.price_per_kg) AS revenue FROM orders AS o JOIN crops AS cr ON cr.crop = o.crop WHERE o.status = 'delivered' GROUP BY o.channel, month)
+SELECT channel, month, ROUND(revenue, 2) AS revenue,
+ ROUND(100.0 * (revenue - LAG(revenue) OVER (PARTITION BY channel ORDER BY month)) / LAG(revenue) OVER (PARTITION BY channel ORDER BY month), 1) AS growth_pct,
+ ROUND(100.0 * revenue / SUM(revenue) OVER (PARTITION BY month), 1) AS share_pct
+FROM rev ORDER BY channel, month;

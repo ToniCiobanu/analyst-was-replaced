@@ -1,0 +1,108 @@
+{
+  "name": "analyst-was-replaced",
+  "displayName": "The Analyst Was Replaced",
+  "description": "A farming game you play by writing SQL, R and Python. Your rows are the tiles your drone visits, and every lesson is an animation.",
+  "version": "2.0.0",
+  "publisher": "farm",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Education"
+  ],
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:farm"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The game runs the code you write, so it stays off until you trust the folder."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "farm.open",
+        "title": "Open the farm",
+        "category": "Farm"
+      },
+      {
+        "command": "farm.run",
+        "title": "Fly the drone",
+        "category": "Farm",
+        "icon": "$(play)"
+      },
+      {
+        "command": "farm.hint",
+        "title": "Get a hint",
+        "category": "Farm",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "farm.next",
+        "title": "Go to the next level",
+        "category": "Farm"
+      },
+      {
+        "command": "farm.sandbox",
+        "title": "Open the sandbox",
+        "category": "Farm"
+      },
+      {
+        "command": "farm.reset",
+        "title": "Start this level's file again",
+        "category": "Farm"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "farm.run",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "farm.levelFile && editorTextFocus && editorLangId != 'r'"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "farm.run",
+          "when": "farm.levelFile",
+          "group": "navigation@0"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "farm.open",
+          "when": "farm.active"
+        },
+        {
+          "command": "farm.run",
+          "when": "farm.levelFile"
+        },
+        {
+          "command": "farm.hint",
+          "when": "farm.levelFile"
+        },
+        {
+          "command": "farm.next",
+          "when": "farm.active"
+        },
+        {
+          "command": "farm.sandbox",
+          "when": "farm.active"
+        },
+        {
+          "command": "farm.reset",
+          "when": "farm.levelFile"
+        }
+      ]
+    }
+  }
+}

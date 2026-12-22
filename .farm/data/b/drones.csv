@@ -1,0 +1,13 @@
+drone_id,name,model,lead_id,battery_pct,flights,kg_carried
+1,Atlas,hauler,,69,98,1395.7
+2,Bolt,scout,1,92,252,3201.9
+3,Comet,hauler,1,71,211,3526.1
+4,Dynamo,sprayer,2,44,70,1470.6
+5,Echo,sprayer,2,35,125,1181.3
+6,Flint,hauler,3,71,254,4319.5
+7,Gizmo,sprayer,3,61,189,2219.5
+8,Halo,hauler,3,39,119,1786.9
+9,Ion,sprayer,4,44,129,2133.0
+10,Jolt,hauler,5,98,179,2801.3
+11,Kite,scout,6,36,0,0.0
+12,Lumen,sprayer,6,84,0,0.0
