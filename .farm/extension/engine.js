@@ -416,6 +416,13 @@ class Game {
   stamp() { try { return fs.statSync(this.saveFile).mtimeMs; } catch (e) { return 0; } }
   pull() { const t = this.stamp(); if (!t || t === this.seen) return; try { this.save = { ...this.save, ...JSON.parse(fs.readFileSync(this.saveFile, 'utf8')) }; this.seen = t; } catch (e) { /* keep what we have */ } }
   persist() { fs.mkdirSync(path.dirname(this.saveFile), { recursive: true }); const t = this.saveFile + '.tmp'; fs.writeFileSync(t, JSON.stringify(this.save, null, 1)); fs.renameSync(t, this.saveFile); this.seen = this.stamp(); }
+  // One line per event, never rewritten, so your practice can be analysed later. Times are UTC.
+  log(event, id, r) {
+    const l = this.level(id), f = path.join(this.root, '.farm', 'attempts.csv'), q = v => `"${String(v).replace(/"/g, '""')}"`;
+    const used = this.save.hints[id] || 0;
+    const row = [new Date().toISOString(), event, q(id), l.world, l.lang, q(l.title), r ? (r.ok ? 'pass' : 'fail') : '', r && !r.ok ? q(r.phase || '') : '', Math.min(used, l.hints.length), used === 99, this.save.weeding === id];
+    try { if (!fs.existsSync(f)) fs.writeFileSync(f, 'at,event,level,world,lang,title,result,fail_phase,hints_used,saw_answer,is_review\n'); fs.appendFileSync(f, row.join(',') + '\n'); } catch (e) { /* never let logging stop the game */ }
+  }
   level(id) { return this.levels.find(l => l.id === id); }
   world(n) { return this.worlds.find(w => w.n === n); }
   isSolved(id) { return !!this.save.solved[id]; }
@@ -440,12 +447,12 @@ class Game {
     if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, this.template(l)); }
     return f;
   }
-  open(id) { this.pull(); const l = this.level(id); if (!l || !this.isOpen(l)) return null; this.save.current = id; if (this.save.weeding !== id) this.save.weeding = null; this.persist(); return this.ensureFile(l); }
+  open(id) { this.pull(); const l = this.level(id); if (!l || !this.isOpen(l)) return null; this.save.current = id; if (this.save.weeding !== id) this.save.weeding = null; this.persist(); this.log('open', id); return this.ensureFile(l); }
   weed(id) {
     this.pull();
     const l = this.level(id); if (!l || !this.isSolved(id)) return null;
     const f = this.ensureFile(l); this.archive(l, fs.readFileSync(f, 'utf8'), true); fs.writeFileSync(f, this.template(l));
-    this.save.current = id; this.save.weeding = id; this.save.hints[id] = 0; this.persist(); return f;
+    this.save.current = id; this.save.weeding = id; this.save.hints[id] = 0; this.persist(); this.log('open', id); return f;
   }
   archive(l, code, onlyIfNew) {
     const f = path.join(this.root, 'my-solutions', path.basename(l.file));
@@ -455,13 +462,13 @@ class Game {
   hint(id) {
     this.pull();
     const l = this.level(id), used = this.save.hints[id] || 0;
-    if (used < l.hints.length) { this.save.hints[id] = used + 1; this.persist(); }
+    if (used < l.hints.length) { this.save.hints[id] = used + 1; this.persist(); this.log('hint', id); }
   }
   canReveal(id) { return (this.save.hints[id] || 0) >= this.level(id).hints.length && (this.save.tries[id] || 0) >= 3; }
-  reveal(id) { this.pull(); if (this.canReveal(id)) { this.save.hints[id] = 99; this.persist(); } }
+  reveal(id) { this.pull(); if (this.canReveal(id)) { this.save.hints[id] = 99; this.persist(); this.log('reveal', id); } }
   async fly(id, code) {
     const l = this.level(id), wasOpen = new Set(this.worlds.filter(w => this.worldOpen(w)).map(w => w.n));
-    const r = await this.runner.check(l, l.lang, code); this.pull();
+    const r = await this.runner.check(l, l.lang, code); this.pull(); this.log('run', id, r);
     if (!r.ok) { this.save.tries[id] = (this.save.tries[id] || 0) + 1; this.persist(); return r; }
     const used = this.save.hints[id] || 0, stars = used === 0 ? 3 : used < 99 ? 2 : 1, old = this.save.solved[id], weeding = this.save.weeding === id;
     r.first = !old; r.stars = stars; r.coins = 0;

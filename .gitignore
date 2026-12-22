@@ -3,6 +3,7 @@
 
 # Yours: progress, answers and files the game makes as you play
 .farm/save.json*
+.farm/attempts.csv
 /levels/
 /my-solutions/
 /sandbox/

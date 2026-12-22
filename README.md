@@ -46,6 +46,6 @@ Run that from VS Code's terminal, then open this folder in VS Code and the game 
 - [How to play, and the map of worlds](START_HERE.md)
 - [Change the game or add levels](.farm/README.md) (spoilers: it sits next to the answers)
 
-Every customer, email and number in the data is made up.
+The farm's customers, emails and orders are made up. The `bank` table is real: it's the [Bank Marketing dataset](https://archive.ics.uci.edu/dataset/222/bank+marketing) (S. Moro, P. Rita and P. Cortez, UCI Machine Learning Repository, CC BY 4.0).
 
 A fan project inspired by the game [The Farmer Was Replaced](https://store.steampowered.com/app/2060160/The_Farmer_Was_Replaced/), and not connected to it. The browser version includes Microsoft's [Monaco Editor](https://github.com/microsoft/monaco-editor) (MIT license, in `.farm/web/vs`).
