@@ -36,6 +36,7 @@ Already know a world that's open? Go straight to its boss from the **Map** tab.
 
 - **Stars:** three with no hints, two with hints, one if you had the answer shown.
 - **Weeds:** solved levels grow weeds after a few days. Solve one again to clear it.
+- **On a phone:** tap your code to type. The row above the keyboard has the symbols, and suggests table and column names. The Map, Almanac and Shed are along the bottom.
 - **Sound:** the speaker at the top right of the farm turns it off. The game remembers.
 - **Sandbox:** a blank file for trying anything, at the bottom of the **Shed** tab.
 - **Your answers** are copied to `my-solutions/`.

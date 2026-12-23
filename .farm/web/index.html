@@ -1,14 +1,22 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#fafcf7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#15211b" media="(prefers-color-scheme: dark)">
 <title>The Analyst Was Replaced</title><link rel="icon" href="/media/icon.svg">
 <link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/app.css"></head>
 <body>
 <section class="left" aria-label="Your code">
-  <header><b class="name"></b><button class="reset">Start again</button><button class="fly">Fly the drone</button></header>
+  <b class="name"></b><button class="reset">Start again</button><button class="fly">Fly<span> the drone</span></button>
   <div class="editor"></div>
+  <div class="keys" role="toolbar" aria-label="Code keys" hidden></div>
 </section>
 <div class="split" role="separator" aria-orientation="vertical" aria-label="Resize the editor" tabindex="0"></div>
 <iframe src="/frame" title="The farm"></iframe>
+<nav class="places" aria-label="Places">
+  <button data-go="watch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M12 14c0-4 3-6 7-6 0 4-3 6-7 6zM12 12c0-4-3-7-7-7 0 4 3 7 7 7zM5 21h14"/></svg>Farm</button>
+  <button data-go="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>Map</button>
+  <button data-go="almanac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></svg>Almanac</button>
+  <button data-go="shed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M9 20v-7h6v7"/></svg>Shed</button>
+</nav>
 <p class="say" role="status" hidden></p>
-<script src="/vs/loader.js"></script><script src="/app.js"></script>
+<script src="/touch.js"></script><script src="/app.js"></script>
 </body></html>
