@@ -26,17 +26,18 @@ const tidy = m => m.replace(/^Solved\.$/, 'Solved');
 
 function drawTask() {
   const L = S.level, el = $('.task'), win = R && R.ok && !R.sandbox;
-  const state = flying ? ['', L.lang === 'sql' ? 'In the air...' : 'Running your code...'] : R && !(R.stale && !R.ok && pulse && pulse.match) ? [R.ok ? 'win' : R.phase === 'error' ? 'err' : 'bad', win ? `${stars(R.stars)} ${inline(tidy(R.message))}${R.coins ? ` <span class="dim">+${R.coins} coins</span>` : ''}` : inline(R.message)] : pulse && pulse.match ? ['win', 'That matches the goal. Save to lock it in.'] : S.weeding === L.id ? ['', 'Weeds. Solve it again from a blank file, no peeking.'] : null;
-  const next = win && R.next ? `<button class="go" data-open="${R.next}">Next level</button>` : `<button class="go" data-do="run" ${flying ? 'disabled' : ''}>Fly the drone</button>`;
+  const state = flying ? ['', L.lang === 'sql' ? 'In the air...' : 'Running your code...'] : R && !(R.stale && !R.ok && pulse && pulse.match) ? [R.ok ? 'win' : R.phase === 'error' ? 'err' : 'bad', win ? `${stars(R.stars)} ${inline(tidy(R.message))}${R.coins ? ` <span class="dim">+${R.coins} coins</span>` : ''}` : inline(R.message)] : pulse && pulse.match ? ['win', 'That matches the goal. Fly the drone to lock it in.'] : S.weeding === L.id ? ['', 'Weeds. Solve it again from a blank file, no peeking.'] : null;
+  const next = win && R.next ? `<button class="go" data-open="${R.next}">Next level</button>` : `<button class="go run" data-do="run" ${flying ? 'disabled' : ''}>Fly the drone</button>`;
   const left = win ? '' : L.hintsLeft ? `<button class="quiet" data-do="hint">Hint</button>` : L.canReveal ? '<button class="quiet" data-do="reveal">Show the answer</button>' : '';
   el.innerHTML = `<div class="ask">${R && R.sandbox ? '<p>Anything goes here. Nothing is scored.</p>' : win ? md(R.debrief || 'Your code is below, played back step by step.') : md(L.mission) + L.hints.map(h => `<p class="hint">${inline(h)}</p>`).join('')}</div><div class="acts">${next}${left}</div>${state ? `<p class="radio ${state[0]}${R && R.stale && !R.ok && !(pulse && pulse.match) ? ' old' : ''}" role="status">${state[1]}</p>` : ''}`;
 }
 function drawTop() {
   const L = S.level, w = S.worlds.find(x => x.n === L.world);
   $('.sign').innerHTML = R && R.sandbox ? '<b>Sandbox</b>' : `<b>${esc(L.id)} ${esc(L.title)}</b><span>${esc(w.name)}, ${LANG[L.lang]}</span>`;
-  $('.purse').innerHTML = `<i></i>${S.coins}<small>${S.solvedCount} of ${S.total}</small>`;
+  $('.purse').innerHTML = `<b><i></i>${big(S.coins)}</b><small>${S.solvedCount} of ${S.total}</small>`;
   document.body.classList.toggle('dark-sky', S.wear.sky === 'night' || S.wear.sky === 'dusk');
   $('nav').innerHTML = Object.entries(TABS).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${n}${k === 'map' && S.weeds.length ? ` (${S.weeds.length} weedy)` : ''}</button>`).join('');
+  document.body.dataset.tab = tab; if (window.onFarmTab) onFarmTab(tab, S.weeds.length);
 }
 function drawSound() { const b = $('.sound'), on = S.sound !== false; Sound.set(on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', 'Sound'); b.title = on ? 'Sound is on' : 'Sound is off'; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M3 9v6h4l5 5V4L7 9z"/><path d="${on ? 'M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' : 'M16 9l6 6M22 9l-6 6'}"/></svg>`; }
 // What a finished flight sounds like. Tiles make their own sounds on the way, in farm.js.
@@ -52,7 +53,7 @@ function table(t, o = {}) {
   return `<table><thead><tr>${cols.map((c, i) => `<th class="${num[i] ? 'n' : ''}${c === o.bad ? ' off' : want ? (want.has(c.toLowerCase()) ? ' ok' : ' off') : ''}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map((c, i) => `<td class="${r[i] === null ? 'nil' : num[i] ? 'n' : ''}${c === o.bad ? ' off' : ''}">${o.most > 9 ? cell(r[i]) : cut(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="${o.count !== undefined && o.count !== total ? 'off' : ''}">${total > rows.length ? 'First ' + rows.length + ' of ' : ''}${big(total)} row${total === 1 ? '' : 's'}</p>`;
 }
 const boardOf = (title, body, cls = '') => `<div class="wood ${cls}"><h3>${title}</h3><div class="paper">${body}</div></div>`;
-function legend(items) { $('.legend').innerHTML = items.map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join(''); }
+function legend(items) { $('.legend').classList.toggle('up', items.some(([c]) => c === 'ghost')); $('.legend').innerHTML = items.map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join(''); }
 function drawScene(quiet) {
   const G = lesson && lesson.goal, L = S && S.level, box = $('.boards'), now = R && !R.stale ? R : null; if (!L) return; box.innerHTML = ''; legend([]);
   const mine = now ? now.table : pulse ? { columns: pulse.columns, rows: pulse.rows, total: pulse.n } : null, sand = now && now.sandbox;
@@ -93,7 +94,7 @@ const PAGES = {
   },
   code(main) {
     if (flying) { main.innerHTML = '<p class="dim">Waiting for the drone to land.</p>'; return; }
-    if (!R) { main.innerHTML = '<p class="dim">Save your file, and your own code plays here one step at a time.</p>'; return; }
+    if (!R) { main.innerHTML = '<p class="dim">Fly the drone, and your own code plays here one step at a time.</p>'; return; }
     let h = '';
     if (R.phase === 'solved') h += `<div class="won">${R.finale ? '<h2>You un-replaced the analyst</h2><p>That query is the hard end of what a bank or insurer asks an entry-level analyst. You wrote it from a blank file. Go apply to something.</p>' : ''}${R.weeded ? `<p>Weeds cleared. They're back in ${R.every} day${R.every === 1 ? '' : 's'}.</p>` : ''}${(R.opened || []).map(o => `<p><b>${esc(o.name)}</b> is open (${LANG[o.lang]}). ${esc(o.blurb)} <button class="quiet" data-open="${o.first}">Go there</button></p>`).join('')}</div>`;
     if (R.phase === 'error' && R.raw) h += `<h2>What it said</h2>${pre(R.raw)}`;
@@ -113,11 +114,11 @@ const PAGES = {
     const q = query.toLowerCase(), hit = c => !q || (c.name + ' ' + c.what + ' ' + c.use).toLowerCase().includes(q), known = S.cards.filter(c => c.known), farm = Farm.farm, schema = farm ? farm.schema.filter(t => !q || t.table.includes(q) || t.columns.some(c => c.name.toLowerCase().includes(q))) : [];
     main.innerHTML = `<input type="search" placeholder="Find a function, table or column" aria-label="Search the almanac" value="${esc(query)}">
       <h2>Tables on the farm</h2><div class="cards">${schema.map(t => `<div class="card"><b>${t.table}</b><p class="dim">${t.columns.map(c => `${esc(c.name)} <i>${c.type}</i>`).join(', ')}</p></div>`).join('')}</div>
-      <h2>Functions you've met: ${known.length} of ${S.cards.length}</h2><p class="dim">New ones appear as you reach their level. Hover any of them in your code for the same card.</p>
+      <h2>Functions you've met: ${known.length} of ${S.cards.length}</h2><p class="dim">New ones appear as you reach their level.<span class="hover-tip"> Hover any of them in your code for the same card.</span></p>
       <div class="cards">${(q ? S.cards : known).filter(hit).map(c => `<div class="card ${c.known ? '' : 'new'}"><b>${esc(c.name)}</b> <span class="dim">${LANG[c.lang]}</span><p>${esc(c.what)}</p><code>${esc(c.use)}</code></div>`).join('')}</div>`;
   },
   shed(main) {
-    main.innerHTML = `<p>Spend your harvest on the drone. None of it makes the queries easier.</p><div class="shop">${S.shop.map(i => { const own = S.owned.includes(i.id), on = S.wearIds[i.kind] === i.id; return `<div class="item ${on ? 'on' : ''}"><canvas data-item="${i.id}"></canvas><b>${esc(i.name)}</b><button class="quiet" data-shop="${i.id}" aria-label="${esc(i.name)}, ${on ? 'take off' : own ? 'put on' : `${i.cost} coins`}" ${!own && S.coins < i.cost ? 'disabled' : ''}>${on ? 'Take off' : own ? 'Put on' : `${i.cost} coins`}</button></div>`; }).join('')}</div>
+    main.innerHTML = `<p>You have <b>${big(S.coins)} coins</b> to spend on the drone. None of it makes the queries easier.</p><div class="shop">${S.shop.map(i => { const own = S.owned.includes(i.id), on = S.wearIds[i.kind] === i.id; return `<div class="item ${on ? 'on' : ''}"><canvas data-item="${i.id}"></canvas><b>${esc(i.name)}</b><button class="quiet" data-shop="${i.id}" aria-label="${esc(i.name)}, ${on ? 'take off' : own ? 'put on' : `${i.cost} coins`}" ${!own && S.coins < i.cost ? 'disabled' : ''}>${on ? 'Take off' : own ? 'Put on' : `${i.cost} coins`}</button></div>`; }).join('')}</div>
       <h2>Sandbox</h2><p>A blank file to try anything on the farm's tables. Nothing is scored.</p><div class="row">${Object.entries(LANG).map(([k, n]) => `<button class="quiet" data-sandbox="${k}">${n}</button>`).join('')}</div>`;
     for (const c of main.querySelectorAll('canvas[data-item]')) { const it = S.shop.find(i => i.id === c.dataset.item), r = c.getBoundingClientRect(), x = c.getContext('2d'); c.width = r.width * 2; c.height = r.height * 2; x.scale(2, 2); const s = it.kind === 'sky' ? Farm.SKY[it.value] : Farm.SKY.day, gr = x.createLinearGradient(0, 0, 0, r.height); gr.addColorStop(0, s[0]); gr.addColorStop(1, s[1]); x.fillStyle = gr; x.fillRect(0, 0, r.width, r.height); Farm.drawDrone(x, r.width / 2, r.height / 2 + 12, 1.15, 40, { paint: it.kind === 'paint' ? it.value : S.wear.paint, hat: it.kind === 'hat' ? it.value : null }); }
   },
@@ -130,7 +131,7 @@ function drawPage() {   // leave the lesson alone if nothing on it changed, so a
 // ------------------------------------------------------------------ input
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; Sound.play('tab'); draw(); $('main').scrollTop = 0; $(`[data-tab=${tab}]`).focus(); } else if (d.open) { Sound.play('open'); send('open', { id: d.open }); }
+  if (d.tab) { tab = d.tab; Sound.play('tab'); draw(); $('main').scrollTop = 0; $(`[data-tab=${tab}]`).focus({ preventScroll: true }); } else if (d.open) { Sound.play('open'); send('open', { id: d.open }); }
   else if (d.show) { show = +d.show; drawPage(); } else if (d.pick) { picked = picked === +d.pick ? null : +d.pick; drawStrip(); if (R) R.stale = true; drawScene(); }
   else if (d.weed) { Sound.play('open'); send('weed', { id: d.weed }); } else if (d.shop) send('shop', { id: d.shop }); else if (d.sandbox) send('sandbox', { lang: d.sandbox });
   else if (d.do === 'learn') { peek = true; drawPage(); } else if (d.do === 'sound') { S.sound = S.sound === false; drawSound(); Sound.play('hint'); send('sound', { on: S.sound }); } else if (d.do) send(d.do);
@@ -145,18 +146,20 @@ function changed(was) {
   if (S.level.id === was.level.id && !flying) { if (S.level.solution && !was.level.solution) Sound.play('reveal'); else if (S.level.hints.length > was.level.hints.length) Sound.play('hint'); }
 }
 
+const toTop = () => { $('main').scrollTop = 0; $('#app').scrollTop = 0; };   // on a phone the whole panel scrolls
 let stamp = 0;
 addEventListener('message', ({ data: m }) => {
   if (m.type === 'state') { const was = S; S = m.state; Farm.state(S); drawSound(); draw(); if (was) changed(was); }
   else if (m.type === 'farm') { Farm.load(m); if (S) { draw(); drawScene(true); } }
-  else if (m.type === 'level') { R = null; lesson = null; replay = null; pulse = null; picked = null; show = 0; flying = false; tab = 'watch'; peek = false; liveKey = ''; Farm.reset(); $('.boards').innerHTML = ''; legend([]); draw(); drawStrip(); $('main').scrollTop = 0; }
+  else if (m.type === 'level') { R = null; lesson = null; replay = null; pulse = null; picked = null; show = 0; flying = false; tab = 'watch'; peek = false; liveKey = ''; Farm.reset(); $('.boards').innerHTML = ''; legend([]); draw(); drawStrip(); toTop(); }
   else if (m.type === 'lesson') { if (!S || m.id !== S.level.id) return; lesson = m; draw(); drawScene(true); drawStrip(); }
   else if (m.type === 'pulse') { if (!S || m.id !== S.level.id) return; if (!m.pulse) { if (pulse) { pulse.stale = true; pulse.match = false; drawStrip(); drawTask(); } return; } const was = pulse; pulse = m.pulse; if (pulse.match && !(was && was.match) && !m.keep) Sound.play('match'); if (was && picked !== null && !pulse.steps[picked]) picked = null; if (!m.keep && R) R.stale = true; drawStrip(); drawTask(); if (!R || R.stale) drawScene(); }
   else if (m.type === 'edited') { if (R && !flying && !R.stale) { R.stale = true; drawTask(); drawScene(true); } }
-  else if (m.type === 'flying') { flying = true; R = null; Sound.play('takeoff'); if (S) drawTask(); }
-  else if (m.type === 'result') { flying = false; R = { ...m.result, stamp: ++stamp }; replay = null; picked = null; tab = m.quiet ? tab : 'code'; draw(); drawStrip(); drawScene(m.quiet); if (!m.quiet) { $('main').scrollTop = 0; const r = R; Farm.afterLanding(() => hear(r)); } }
+  else if (m.type === 'flying') { flying = true; R = null; Sound.play('takeoff'); if (S) drawTask(); toTop(); }
+  else if (m.type === 'result') { flying = false; R = { ...m.result, stamp: ++stamp }; replay = null; picked = null; tab = m.quiet ? tab : 'code'; draw(); drawStrip(); drawScene(m.quiet); if (!m.quiet) { toTop(); const r = R; Farm.afterLanding(() => hear(r)); } }
   else if (m.type === 'replay') { if (!R) return; replay = { ...m.replay, stamp: ++stamp }; if (tab === 'code') drawPage(); }
-  else if (m.type === 'tab') { tab = m.tab; draw(); }
+  else if (m.type === 'tab') { tab = m.tab; draw(); if (!/watch|code/.test(tab)) toTop(); }
+  else if (m.type === 'typing') { document.body.classList.toggle('typing', m.on); if (m.on) toTop(); Farm.size(); }
   else if (m.type === 'broken') { $('main').innerHTML = `<h2>The farm's data didn't load</h2><p>${esc(m.message)}</p><p>Rebuild it from a terminal in this folder: <code>python3 .farm/tools/build_data.py</code></p>`; }
 });
 Farm.start(); send('ready');

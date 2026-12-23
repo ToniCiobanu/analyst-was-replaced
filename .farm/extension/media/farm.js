@@ -7,66 +7,170 @@ $('#app').innerHTML = `<div class="scene"><canvas aria-label="The farm"></canvas
 <div class="task"></div><nav role="tablist"></nav><main tabindex="-1"></main>`;
 const cv = $('.scene canvas'), g = cv.getContext('2d');
 const FOOT = 46;   // the live query strip covers this much at the bottom
+const BACK = 1.25, FRONT = .62;   // how far the grass runs past the tiles, in tiles
 let W = 0, H = 0, TW = 60, ox = 0, oy = 0, dpr = 1, marks = {}, flight = null, scene = 'field', bars = null, bits = [], S = null, farm = null, goal = null, spot = null, landed = null, still = document.createElement('canvas'), dirty = true;
-const drone = { x: 5.5, y: 4.5, z: 0, px: 0, py: 0 };
-const SOIL = { clay: ['#b0623f', '#96502f'], loam: ['#77533b', '#5f402c'], sand: ['#dcbb85', '#c5a26a'] };
-const SKY = { day: ['#bfe0dc', '#e6efd9'], dusk: ['#4a3d6b', '#d98a62'], night: ['#121a33', '#2a3a5e'], snow: ['#c9d6e0', '#eef3f6'] };
+const drone = { x: 5.5, y: 4.5, tilt: 0 }, stamps = new Map(); let back = null, backKey = '';
+// For each soil: top, furrow, lit edge, side
+const SOIL = { clay: ['#b8694a', '#9d5439', '#cd8160', '#7c3f2a'], loam: ['#805a41', '#6a4832', '#987053', '#4d3323'], sand: ['#dfc08c', '#cba871', '#eed6aa', '#a98a58'] };
+const SKY = { day: ['#8ccdea', '#e4f4e4'], dusk: ['#4a3d6b', '#e79a6b'], night: ['#0f1730', '#2f4470'], snow: ['#b9cddc', '#eef4f8'] };
+const HILLS = { day: ['#c3e3bd', '#a3d196', '#86c078'], dusk: ['#a4657a', '#7d4d70', '#5d3c60'], night: ['#26395f', '#1e2f52', '#172543'], snow: ['#e3ecf2', '#d3e0e9', '#c3d3de'] };
+const TINT = { dusk: 'rgba(96,40,96,.16)', night: 'rgba(14,24,72,.34)' };
 const sky = () => (S && S.wear.sky) || 'day';
 const at = (x, y) => [ox + (x - y) * TW / 2, oy + (x + y) * TW / 4];
 const ease = t => 1 - (1 - t) ** 3;
 
 function size() {
   const r = cv.parentElement.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, 2); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr;
-  const room = H - FOOT - 14; TW = Math.min(W / 11.6, room / 6.25); ox = W / 2 - TW / 2; oy = 8 + (room - TW * 6.25) / 2 + TW * .78; dirty = true;
+  const tight = document.body.classList.contains('typing'), top = tight ? 4 : W < 560 ? 44 : 8, room = Math.max(40, H - FOOT - top - 4), tall = tight ? 6.8 : 7;
+  TW = Math.min(W / 12.2, room / tall); ox = W / 2 - TW / 2; oy = top + (room - TW * tall) / 2 + TW * (tight ? 1.15 : 1.2); stamps.clear(); dirty = true;
 }
 new ResizeObserver(size).observe(cv.parentElement);
 const dia = (c, x, y, w) => { c.beginPath(); c.moveTo(x, y - w / 4); c.lineTo(x + w / 2, y); c.lineTo(x, y + w / 4); c.lineTo(x - w / 2, y); c.closePath(); };
-const oval = (c, x, y, a, b, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
-const line = (c, f, w, ...p) => { c.strokeStyle = f; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+const oval = (c, x, y, a, b, f, r = 0) => { c.fillStyle = f; c.beginPath(); c.ellipse(x, y, a, b, r, 0, 7); c.fill(); };
+const line = (c, f, w, ...p) => { c.strokeStyle = f; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+const face = (c, f, ...p) => { c.fillStyle = f; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
+const leaf = (c, x, y, len, a, w, f) => { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = f; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(len * .45, -w, len, 0); c.quadraticCurveTo(len * .45, w, 0, 0); c.fill(); c.restore(); };
+const luck = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };   // the same "random" every time
+// Draw a small thing once, then stamp it. The box is in units of 1/60 of a tile, around the point it stands on.
+function stamp(c, key, box, draw, x, y, k = 1) {
+  const u = TW / 60; let im = stamps.get(key);
+  if (!im) { im = document.createElement('canvas'); im.width = Math.max(1, Math.ceil((box[2] - box[0]) * u * dpr)); im.height = Math.max(1, Math.ceil((box[3] - box[1]) * u * dpr)); const s = im.getContext('2d'); s.setTransform(dpr, 0, 0, dpr, -box[0] * u * dpr, -box[1] * u * dpr); draw(s, u); stamps.set(key, im); }
+  c.drawImage(im, x + box[0] * u * k, y + box[1] * u * k, im.width / dpr * k, im.height / dpr * k);
+}
 
 // Crops are drawn from the real row: height is growth, fruit only shows at 100.
 const PLANT = {
-  wheat(c, u, k, ripe) { for (const [dx, h] of [[-9, 15], [-4, 20], [1, 18], [6, 21], [10, 14]]) { line(c, ripe ? '#d8a93a' : '#8aa84a', 1.7 * u, dx * u, 2 * u, dx * u * 1.1, -h * k * u); if (ripe) oval(c, dx * u * 1.1, -h * k * u - 2 * u, 1.9 * u, 4.2 * u, '#f0c552'); } },
-  corn(c, u, k, ripe) { for (const dx of [-7, 6]) { line(c, '#4f8f3d', 2.4 * u, dx * u, 2 * u, dx * u, -25 * k * u); line(c, '#69a94e', 2 * u, dx * u, -9 * k * u, (dx - 6) * u, -17 * k * u); line(c, '#69a94e', 2 * u, dx * u, -13 * k * u, (dx + 6) * u, -21 * k * u); if (ripe) oval(c, (dx + 2.4) * u, -13 * u, 2.7 * u, 5.4 * u, '#f5ca3c'); } },
-  carrot(c, u, k, ripe) { for (const dx of [-8, 0, 8]) { const y = Math.abs(dx) / 3 * u; if (ripe) oval(c, dx * u, y, 3.5 * u, 3.4 * u, '#ef7d2d'); for (const a of [-4, 0, 4]) line(c, '#5aa345', 1.5 * u, dx * u, y - u, (dx + a) * u, y - 13 * k * u); } },
-  potato(c, u, k, ripe) { for (const [x, y, r] of [[-6, -3, 7], [6, -3, 7], [0, -7, 8]]) oval(c, x * u, y * k * u, r * k * u, r * .78 * k * u, x ? '#4c8540' : '#5c9a4d'); if (ripe) { oval(c, -8 * u, 4 * u, 4 * u, 2.8 * u, '#d9b98a'); oval(c, 3 * u, 6 * u, 4.4 * u, 3 * u, '#c9a571'); } },
-  tomato(c, u, k, ripe) { line(c, '#a98255', 1.6 * u, 0, 3 * u, 0, -21 * k * u); for (const [x, y, r] of [[-5, -7, 6], [5, -9, 6], [0, -15, 6]]) oval(c, x * u, y * k * u, r * k * u, r * k * u, '#4e8f43'); if (ripe) for (const [x, y] of [[-6, -5], [6, -8], [-1, -12], [3, -17]]) oval(c, x * u, y * u, 2.9 * u, 2.9 * u, '#dd3f2c'); },
-  pumpkin(c, u, k, ripe) { if (!ripe) { for (const [x, y] of [[-8, 1], [7, 0], [0, -4]]) oval(c, x * u, y * u, 7 * k * u, 4 * k * u, '#5b9449'); return; } for (const [x, f] of [[-7, '#d96a1a'], [7, '#d96a1a'], [-3.5, '#ea7f26'], [3.5, '#ea7f26'], [0, '#f59a3d']]) oval(c, x * u, -5 * u, 5 * u, 8 * u, f); line(c, '#5c7a35', 2.6 * u, 0, -12 * u, 2 * u, -17 * u); },
-  sunflower(c, u, k, ripe) { line(c, '#4f8f3d', 2.4 * u, 0, 3 * u, 0, -24 * k * u); line(c, '#69a94e', 2.4 * u, 0, -7 * k * u, 7 * u, -12 * k * u); if (!ripe) { oval(c, 0, -25 * k * u, 3.4 * u, 3.4 * u, '#8db04f'); return; } for (let i = 0; i < 10; i++) { const a = i * .628; oval(c, Math.cos(a) * 6 * u, -26 * u + Math.sin(a) * 6 * u, 3.1 * u, 3.1 * u, '#fbc92f'); } oval(c, 0, -26 * u, 4.4 * u, 4.4 * u, '#6b3f1d'); },
-  cactus(c, u, k, ripe) { const f = '#3f8f68'; line(c, f, 7.5 * u, 0, 1 * u, 0, -19 * k * u); line(c, f, 4.2 * u, 0, -7 * k * u, 8 * u, -7 * k * u, 8 * u, -14 * k * u); line(c, f, 4.2 * u, 0, -4 * k * u, -8 * u, -4 * k * u, -8 * u, -10 * k * u); if (ripe) oval(c, 0, -23 * u, 3.6 * u, 3 * u, '#f0679a'); },
+  wheat(c, u, k, ripe) {
+    [[-13, 17], [-8, 23], [-3, 26], [3, 24], [8, 27], [13, 19]].forEach(([x, h], i) => {
+      const tx = x * 1.15 * u, ty = -h * k * u; line(c, ripe ? (i % 2 ? '#c8922c' : '#dbaa42') : (i % 2 ? '#6d9c3d' : '#86b34e'), 2.2 * u, x * .7 * u, 3 * u, tx, ty);
+      if (ripe) { oval(c, tx, ty - 1 * u, 3 * u, 6.4 * u, '#e0a62f', x * .02); oval(c, tx - .8 * u, ty - 2.4 * u, 1.5 * u, 4 * u, '#ffdc77', x * .02); } else leaf(c, x * .85 * u, -h * k * .45 * u, 8 * u, x < 0 ? -2.5 : -.6, 1.8 * u, '#9ac75f');
+    });
+  },
+  corn(c, u, k, ripe) {
+    for (const x of [-8, 8]) {
+      line(c, '#3f7f35', 3 * u, x * u, 3 * u, x * u, -30 * k * u);
+      for (const [y, a, l] of [[-5, -.5, 13], [-9, -2.6, 13], [-17, -.7, 12], [-21, -2.4, 11], [-29, -1.2, 9], [-29, -2, 9]]) leaf(c, x * u, y * k * u, l * (.5 + k / 2) * u, a, 2.8 * u, a < -1.5 ? '#4f9a41' : '#6fb856');
+      if (ripe) { oval(c, (x + 2.5) * u, -14 * u, 3.7 * u, 7.4 * u, '#e9ac22', .15); oval(c, (x + 1.8) * u, -16 * u, 1.9 * u, 5 * u, '#ffe06a', .15); leaf(c, (x + 2) * u, -6 * u, 9 * u, -1.1, 3 * u, '#5aa648'); }
+    }
+  },
+  carrot(c, u, k, ripe) {
+    for (const [x, y] of [[0, -4], [-11, 1], [11, 1], [0, 5]]) {
+      if (ripe) { oval(c, x * u, y * u, 5 * u, 4.6 * u, '#df6a1c'); oval(c, (x - 1) * u, (y - 1.2) * u, 3.2 * u, 2.6 * u, '#ff9b45'); }
+      for (const [a, l] of [[-2.3, 12], [-1.95, 15], [-1.57, 17], [-1.2, 15], [-.85, 12]]) leaf(c, x * u, (y - 2) * u, l * k * u, a, 1.9 * u, a % .5 > -.3 ? '#4d9a3c' : '#73bd55');
+    }
+  },
+  potato(c, u, k, ripe) {
+    if (ripe) for (const [x, y, r] of [[-13, 5, 5], [2, 8, 5.4], [14, 4, 4.6]]) { oval(c, x * u, y * u, r * u, r * .72 * u, '#b98d57'); oval(c, (x - 1) * u, (y - 1) * u, r * .62 * u, r * .4 * u, '#e6c793'); }
+    for (const [x, y, r, f] of [[-9, -3, 9, '#3b7a37'], [9, -3, 9, '#3b7a37'], [0, 0, 9, '#458a3d'], [0, -9, 10, '#549c48'], [-4, -11, 5, '#74b85d']]) oval(c, x * u, y * k * u, r * k * u, r * .8 * k * u, f);
+    if (ripe) for (const [x, y] of [[-8, -8], [6, -12], [9, -4]]) { oval(c, x * u, y * u, 2.4 * u, 2.2 * u, '#fff'); oval(c, x * u, y * u, .9 * u, .9 * u, '#f5c93f'); }
+  },
+  tomato(c, u, k, ripe) {
+    line(c, '#a27a4c', 2.4 * u, 0, 4 * u, 0, -29 * k * u);
+    for (const [x, y, r, f] of [[-7, -7, 8.5, '#3a7c39'], [7, -8, 8.5, '#3a7c39'], [0, -15, 9, '#4c9544'], [-2, -21, 6, '#6ab258']]) oval(c, x * u, y * k * u, r * k * u, r * k * .92 * u, f);
+    if (ripe) for (const [x, y] of [[-9, -5], [8, -7], [-1, -10], [5, -18], [-6, -17]]) { oval(c, x * u, y * u, 4 * u, 3.8 * u, '#d2321f'); oval(c, (x - 1.2) * u, (y - 1.3) * u, 1.4 * u, 1.1 * u, '#ff9d86'); }
+  },
+  pumpkin(c, u, k, ripe) {
+    for (const [x, y, a] of [[-6, 3, 2.9], [6, 3, .2], [-4, -1, -2.6], [5, -1, -.5]]) leaf(c, x * u, y * u, 17 * k * u, a, 7 * k * u, a > 0 ? '#478d3d' : '#62ab4d');
+    if (!ripe) { oval(c, 0, -3 * u, 5.5 * k * u, 5 * k * u, '#79ad48'); oval(c, 9 * u, -6 * k * u, 2.8 * u, 2.6 * u, '#f7bf3a'); return; }
+    for (const [x, w, f] of [[-9, 6, '#c9540f'], [9, 6, '#c9540f'], [-5, 6, '#e06c18'], [5, 6, '#e06c18'], [0, 6, '#f58a2c']]) oval(c, x * u, -7 * u, w * u, 10 * u, f);
+    oval(c, -3 * u, -11 * u, 2.2 * u, 4.4 * u, '#ffb566'); line(c, '#557532', 3.4 * u, 0, -16 * u, 2.5 * u, -22 * u);
+  },
+  sunflower(c, u, k, ripe) {
+    line(c, '#3f8436', 3.2 * u, 0, 4 * u, 0, -28 * k * u); leaf(c, 0, -6 * k * u, 14 * k * u, -.5, 4.6 * u, '#5fae4a'); leaf(c, 0, -10 * k * u, 13 * k * u, -2.6, 4.4 * u, '#4b9640');
+    if (!ripe) { oval(c, 0, -29 * k * u, 5 * u, 5 * u, '#5fa040'); oval(c, 0, -30 * k * u, 2.8 * u, 2.6 * u, '#a5cc58'); return; }
+    for (let i = 0; i < 12; i++) leaf(c, 0, -29 * u, 14 * u, i * .5236, 3.4 * u, i % 2 ? '#f4ab1b' : '#ffd23e'); oval(c, 0, -29 * u, 6 * u, 6 * u, '#5a3216'); oval(c, -1 * u, -30 * u, 3.4 * u, 3.2 * u, '#86502a');
+  },
+  cactus(c, u, k, ripe) {
+    const h = -25 * k * u, d = '#2f7a58', f = '#4aa57c'; line(c, d, 11 * u, 0, u, 0, h); line(c, d, 6 * u, 0, -8 * k * u, 12 * u, -8 * k * u, 12 * u, -18 * k * u); line(c, d, 6 * u, 0, -4 * k * u, -12 * u, -4 * k * u, -12 * u, -13 * k * u);
+    line(c, f, 5 * u, -1.5 * u, 0, -1.5 * u, h); line(c, f, 2.4 * u, 11.4 * u, -10 * k * u, 11.4 * u, -18 * k * u); line(c, f, 2.4 * u, -12.6 * u, -6 * k * u, -12.6 * u, -13 * k * u); line(c, '#8fd4b0', 1 * u, -1.5 * u, -2 * u, -1.5 * u, h);
+    if (ripe) { for (let i = 0; i < 6; i++) leaf(c, 0, -31 * u, 8 * u, -.2 - i * .55, 2.6 * u, i % 2 ? '#e84d8a' : '#ff86b3'); oval(c, 0, -31 * u, 2.2 * u, 2 * u, '#ffe27a'); oval(c, 12 * u, -22 * u, 3 * u, 2.6 * u, '#f0679a'); }
+  },
 };
-function plant(c, p, u) { if (p.growth < 25) { line(c, '#7fb356', 2 * u, 0, 2 * u, 0, -4 * u); oval(c, -3 * u, -5 * u, 3.2 * u, 1.8 * u, '#8cc25f'); oval(c, 3 * u, -6 * u, 3.2 * u, 1.8 * u, '#8cc25f'); return; } PLANT[p.crop](c, u, p.growth === 100 ? 1 : .38 + p.growth * .0045, p.growth === 100); }
+function plant(c, p, x, y, k) {
+  const ripe = p.growth === 100, baby = p.growth < 25, step = Math.round(p.growth / 12);
+  stamp(c, baby ? 'baby' : ripe ? `${p.crop}!` : `${p.crop}${step}`, [-26, -46, 26, 16], (s, u) => {
+    oval(s, 0, 4 * u, (baby ? 7 : 17) * u, (baby ? 3 : 6) * u, 'rgba(30,18,8,.24)');
+    if (baby) { line(s, '#6da84a', 2.4 * u, 0, 3 * u, 0, -5 * u); leaf(s, 0, -4 * u, 10 * u, -.6, 3.2 * u, '#93cf66'); leaf(s, 0, -4 * u, 10 * u, -2.5, 3.2 * u, '#7fbd55'); } else PLANT[p.crop](s, u, ripe ? 1 : .42 + step * .06, ripe);
+  }, x, y, k);
+}
+function tile(c, soil, x, y) {
+  stamp(c, 'soil' + soil, [-31, -17, 31, 24], (s, u) => {
+    const [f, dark, lit, edge] = SOIL[soil], w = 28.4 * u, h = 14.2 * u, d = 5 * u;
+    face(s, edge, -w, 0, 0, h, w, 0, w, d * .8, 0, h + d * .8, -w, d * .8); face(s, f, 0, -h, w, 0, 0, h, -w, 0);
+    for (const t of [-.6, -.2, .2, .6]) { line(s, dark, 2.6 * u, (-.5 + t / 2) * w * .86, (.5 + t / 2) * h * .86, (.5 + t / 2) * w * .86, (-.5 + t / 2) * h * .86); }
+    line(s, lit, 1.3 * u, -w + 2 * u, -.4 * u, 0, -h + .7 * u, w - 2 * u, -.4 * u);
+  }, x, y);
+}
 
+// ------------------------------------------------------------ the land around the tiles
+function tree(c, x, y, k, snow) {
+  stamp(c, `tree${snow}`, [-24, -62, 24, 10], (s, u) => {
+    oval(s, 0, 2 * u, 17 * u, 6 * u, 'rgba(20,40,16,.28)'); line(s, '#6f4a2f', 6 * u, 0, 0, 0, -18 * u);
+    for (const [a, b, r, f] of [[-9, -22, 12, '#3d7f3a'], [9, -23, 12, '#347235'], [0, -36, 15, '#4a9443'], [-5, -41, 8, '#73b95a']]) oval(s, a * u, b * u, r * u, r * .94 * u, snow && b < -30 ? '#f4f9fc' : f);
+  }, x, y, k);
+}
+function pine(c, x, y, k, snow) {
+  stamp(c, `pine${snow}`, [-20, -66, 20, 10], (s, u) => {
+    oval(s, 0, 2 * u, 14 * u, 5 * u, 'rgba(20,40,16,.28)'); line(s, '#6f4a2f', 5 * u, 0, 1 * u, 0, -10 * u);
+    for (const [b, w, h] of [[-8, 17, 24], [-22, 14, 22], [-36, 10, 22]]) { face(s, '#2f6d45', -w * u, b * u, 0, (b - h) * u, w * u, b * u); face(s, snow ? '#f4f9fc' : '#4b9560', -w * u, b * u, 0, (b - h) * u, -w * .15 * u, b * u); }
+  }, x, y, k);
+}
+function barn(c, snow) {   // its corner stands on the back corner of the field
+  const p = (x, y, z) => { const [a, b] = at(x, y); return [a, b - z * TW]; }, x0 = -1.12, x1 = -.1, y0 = -1.12, y1 = -.42, m = (y0 + y1) / 2, w = .36, r = .68, o = .07;
+  const [sx, sy] = at(-.35, -.55); oval(c, sx, sy, TW * .8, TW * .3, 'rgba(20,40,16,.22)');
+  face(c, '#c2402f', ...p(x0, y1, 0), ...p(x1, y1, 0), ...p(x1, y1, w), ...p(x0, y1, w));
+  face(c, '#9c2f24', ...p(x1, y1, 0), ...p(x1, y0, 0), ...p(x1, y0, w), ...p(x1, m, r), ...p(x1, y1, w));
+  face(c, '#f7ead2', ...p(x1, y1 - .2, 0), ...p(x1, y0 + .2, 0), ...p(x1, y0 + .2, .27), ...p(x1, y1 - .2, .27)); face(c, '#6d2018', ...p(x1, y1 - .25, 0), ...p(x1, y0 + .25, 0), ...p(x1, y0 + .25, .23), ...p(x1, y1 - .25, .23));
+  for (const a of [.25, .6]) face(c, '#f7ead2', ...p(x0 + a, y1, .1), ...p(x0 + a + .18, y1, .1), ...p(x0 + a + .18, y1, .26), ...p(x0 + a, y1, .26));
+  face(c, snow ? '#f6fafc' : '#5e6b74', ...p(x0 - o, y1 + o, w - .05), ...p(x1 + o, y1 + o, w - .05), ...p(x1 + o, m, r + .03), ...p(x0 - o, m, r + .03)); line(c, snow ? '#fff' : '#87959e', Math.max(1, TW * .035), ...p(x0 - o, m, r + .03), ...p(x1 + o, m, r + .03));
+}
+function island(c) {
+  const snow = sky() === 'snow', u = TW / 60, lo = -BACK, hx = 11 + FRONT, hy = 9 + FRONT, [ax, ay] = at(lo, lo), [bx, by] = at(hx, lo), [ex, ey] = at(hx, hy), [fx, fy] = at(lo, hy), d = 24 * u;
+  c.save(); c.translate(ex, ey + 16 * u); c.scale(1, .25); const sh = c.createRadialGradient(0, -8 * TW, TW, 0, -8 * TW, TW * 8); sh.addColorStop(0, 'rgba(24,44,30,.4)'); sh.addColorStop(1, 'rgba(24,44,30,0)'); c.fillStyle = sh; c.fillRect(-9 * TW, -18 * TW, 18 * TW, 24 * TW); c.restore();
+  // The earth under the grass, with an uneven bottom edge
+  const cliff = (f, x0, y0, x1, y1, deep, seed) => { const n = 14, q = []; for (let i = n; i >= 0; i--) q.push(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n + deep * (i && i < n ? .8 + luck(i + seed) * .32 : 1)); face(c, f, x0, y0, x1, y1, ...q); };
+  cliff('#6b452e', fx, fy, ex, ey, d, 3); cliff('#523322', ex, ey, bx, by, d, 40); cliff('#85593c', fx, fy, ex, ey, d * .58, 11); cliff('#684229', ex, ey, bx, by, d * .58, 60);
+  for (let i = 0; i < 16; i++) { const t = .04 + luck(i + 5) * .92, r = i % 2, x = r ? ex + (bx - ex) * t : fx + (ex - fx) * t, y = (r ? ey + (by - ey) * t : fy + (ey - fy) * t) + d * (.5 + luck(i + 80) * .3); oval(c, x, y, (2 + luck(i) * 2.4) * u, (1.4 + luck(i + 9) * 1.4) * u, r ? '#7d6a5b' : '#a08b78'); }
+  const grass = snow ? ['#eef4f7', '#d6e2ea', '#bfd0db'] : ['#8fca5f', '#6fac47', '#588f39'];
+  cliff(grass[1], fx, fy, ex, ey, d * .3, 21); cliff(grass[2], ex, ey, bx, by, d * .3, 90);
+  const gr = c.createLinearGradient(ax, ay, ex, ey); gr.addColorStop(0, snow ? '#fbfdfe' : '#a4d86f'); gr.addColorStop(1, grass[0]); face(c, gr, ax, ay, bx, by, ex, ey, fx, fy);
+  // a worn path round the tiles, tufts and flowers
+  const [p0, p1, p2, p3] = [at(-.62, -.62), at(11.62 - .1, -.62), at(11.52, 9.52), at(-.62, 9.52)]; face(c, snow ? '#dfe8ee' : '#7fba52', ...p0, ...p1, ...p2, ...p3);
+  for (let i = 0; i < 46; i++) { const side = i % 4, t = luck(i + 200), j = luck(i + 300) * .4, [x, y] = side === 0 ? at(t * 12.4 - .9, -1.1 + j) : side === 1 ? at(-1.1 + j, t * 10.4 - .9) : side === 2 ? at(11.56, t * 10 - .4) : at(t * 12 - .4, 9.56); if (i % 3 || snow) { for (const s of [-2, 0, 2]) line(c, snow ? '#c5d5df' : '#5d9a3b', 1.2 * u, x + s * .5 * u, y, x + s * 1.2 * u, y - (4 + (s ? 0 : 2)) * u); } else { line(c, '#5d9a3b', 1.1 * u, x, y, x, y - 4 * u); oval(c, x, y - 5 * u, 2.1 * u, 1.9 * u, ['#fff', '#ffd23e', '#ff9ec0'][i % 9 / 3 | 0]); } }
+  // fence, barn and trees along the back
+  const post = (x, y) => { const [a, b] = at(x, y); line(c, snow ? '#8c7a6a' : '#b98a57', 3.2 * u, a, b, a, b - 12 * u); }, rail = (x0, y0, x1, y1) => { const [a, b] = at(x0, y0), [e, f] = at(x1, y1); for (const h of [5, 10]) line(c, snow ? '#a59383' : '#d9b27c', 2.2 * u, a, b - h * u, e, f - h * u); };
+  rail(.5, -1.12, 11.4, -1.12); for (let x = .5; x <= 11.5; x += .99) post(x, -1.12); rail(-1.12, .3, -1.12, 9.4); for (let y = .3; y <= 9.5; y += .91) post(-1.12, y);
+  barn(c, snow); const put = (f, x, y, k) => { const [a, b] = at(x, y); f(c, a, b, k, snow); };
+  put(pine, 1.05, -.95, .62); put(tree, 1.75, -.9, .6); put(tree, -.95, 1, .62); put(pine, -.95, 1.7, .66); put(tree, 6.4, -.92, .52); put(pine, 10.6, -.92, .66); put(tree, 11.2, -.85, .6); put(tree, -.92, 5.2, .52); put(pine, -.95, 8.3, .62); put(tree, -.88, 9.05, .62);
+}
+
+function ringed(c, x, y, w, f, k, u, fill) { dia(c, x, y, w); if (fill) { c.fillStyle = fill; c.fill(); } c.lineJoin = 'round'; c.lineWidth = k * u; c.strokeStyle = f; c.stroke(); }
 function paintField(now) {
   if (still.width !== cv.width || still.height !== cv.height) { still.width = cv.width; still.height = cv.height; }
   const c = still.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  if (!farm) return; const u = TW / 60, snow = sky() === 'snow', d = TW * .3;
-  // the island the field sits on
-  const [ax, ay] = at(-.62, -.62), [bx, by] = at(11.62, -.62), [ex, ey] = at(11.62, 9.62), [fx, fy] = at(-.62, 9.62);
-  const face = (f, ...q) => { c.fillStyle = f; c.beginPath(); c.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) c.lineTo(q[i], q[i + 1]); c.closePath(); c.fill(); };
-  face('#6a4630', fx, fy, ex, ey, ex, ey + d, fx, fy + d); face('#54361f', ex, ey, bx, by, bx, by + d, ex, ey + d);
-  face(snow ? '#e8eff3' : '#8bb65c', ax, ay, bx, by, ex, ey, fx, fy); face(snow ? '#cddae2' : '#6f9a45', fx, fy, ex, ey, ex, ey + d * .28, fx, fy + d * .28); face(snow ? '#b9c9d4' : '#5d853a', ex, ey, bx, by, bx, by + d * .28, ex, ey + d * .28);
-  let moving = false;
+  if (!farm) return; const u = TW / 60, key = 'island' + sky(); let land = stamps.get(key);
+  if (!land) { land = document.createElement('canvas'); land.width = cv.width; land.height = cv.height; const s = land.getContext('2d'); s.setTransform(dpr, 0, 0, dpr, 0, 0); island(s); stamps.set(key, land); }
+  c.drawImage(land, 0, 0, W, H);
+  let moving = false; const aim = scene === 'field' && goal && !Object.keys(marks).length ? goal : null;
   for (const p of farm.plots) {
-    const [x, y] = at(p.x, p.y), m = marks[p.plot_id], [f, edge] = SOIL[p.soil], wet = p.water === null ? 0 : p.water / 100;
-    dia(c, x, y + 2 * u, TW * .93); c.fillStyle = edge; c.fill(); dia(c, x, y, TW * .93); c.fillStyle = f; c.fill();
-    c.fillStyle = `rgba(18,28,40,${(wet * .3).toFixed(2)})`; c.fill();   // wetter soil is darker
-    const out = spot && !spot.has(p.plot_id); if (out) { dia(c, x, y + u, TW * .95); c.fillStyle = 'rgba(16,22,30,.62)'; c.fill(); }
-    c.save(); c.translate(x, y); if (out) c.globalAlpha = .28; else if (spot) c.translate(0, -5 * u);
-    if (m && m.kind === 'good') { const t = Math.min(1, (now - m.t) / 420); if (t < 1) { moving = true; c.translate(0, -26 * u * ease(t)); c.globalAlpha = 1 - t * t; plant(c, p, u * (1 + .25 * t)); c.globalAlpha = 1; } else for (const s of [-7, 0, 7]) line(c, '#c79a5b', 1.6 * u, s * u, 2 * u, s * u, -3 * u); }
-    else plant(c, p, u);
-    c.restore(); if (spot && !out) { dia(c, x, y, TW * .84); c.lineWidth = 2.2 * u; c.strokeStyle = '#ffffff'; c.stroke(); }
-    if (p.water === null) { line(c, '#4b4f55', 1.6 * u, x + 17 * u, y + 1 * u, x + 17 * u, y - 9 * u); oval(c, x + 17 * u, y - 10 * u, 2.5 * u, 2.5 * u, '#e0402b'); }
-    if (m) {
-      dia(c, x, y, TW * .86); c.lineWidth = 2.4 * u; c.setLineDash(m.kind === 'missed' ? [5 * u, 4 * u] : []);
-      c.strokeStyle = m.kind === 'good' ? '#fff3c4' : m.kind === 'bad' ? '#e0301e' : '#ffffff'; c.stroke(); c.setLineDash([]);
-      if (m.kind === 'bad') { for (const s of [1, -1]) line(c, '#e0301e', 4 * u, x - 9 * u, y - 5 * u * s - 6 * u, x + 9 * u, y + 5 * u * s - 6 * u); }
-    }
+    const [x, y0] = at(p.x, p.y), m = marks[p.plot_id], wet = p.water === null ? 0 : p.water / 100, out = spot && !spot.has(p.plot_id), y = spot && !out ? y0 - 5 * u : y0;
+    tile(c, p.soil, x, y); dia(c, x, y, 56.8 * u); c.fillStyle = `rgba(16,30,56,${(wet * .3).toFixed(2)})`; c.fill();   // wetter soil is darker
+    if (out) { dia(c, x, y, 57 * u); c.fillStyle = 'rgba(16,24,30,.6)'; c.fill(); }
+    if (aim && aim.has(p.plot_id)) ringed(c, x, y, 45 * u, '#ffd23e', 3, u, 'rgba(255,205,50,.16)');
+    if (spot && !out) ringed(c, x, y, 54 * u, '#fff', 2.6, u);
+    if (m) { c.setLineDash(m.kind === 'missed' ? [6 * u, 4.5 * u] : []); ringed(c, x, y, 50 * u, m.kind === 'good' ? '#d9f7b0' : m.kind === 'bad' ? '#ff4b36' : '#fff', 3, u, m.kind === 'good' ? 'rgba(120,205,80,.5)' : m.kind === 'bad' ? 'rgba(200,30,20,.5)' : 'rgba(10,20,30,.35)'); c.setLineDash([]); }
+    if (m && m.kind === 'good') {
+      const t = Math.min(1, (now - m.t) / 420); for (const s of [-10, 0, 10]) for (const r of [-3, 3]) line(c, '#d9b36c', 2 * u, x + (s + r) * u, y + r * u, x + (s + r) * u, y + (r - 5) * u);
+      if (t < 1) { moving = true; c.globalAlpha = 1 - t * t; plant(c, p, x, y - 30 * u * ease(t), 1 + .3 * t); c.globalAlpha = 1; }
+    } else { if (out) c.globalAlpha = .35; plant(c, p, x, y); c.globalAlpha = 1; }
+    if (p.water === null) { line(c, '#e9edf0', 2.2 * u, x + 18 * u, y + 1 * u, x + 18 * u, y - 11 * u); oval(c, x + 18 * u, y - 13 * u, 3.6 * u, 3.6 * u, '#fff'); oval(c, x + 18 * u, y - 13 * u, 2.5 * u, 2.5 * u, '#e0402b'); }
+    if (m && m.kind === 'bad') for (const [f, w] of [['#fff', 7], ['#e0301e', 4]]) for (const s of [1, -1]) line(c, f, w * u, x - 8 * u, y - 8 * u * s - 8 * u, x + 8 * u, y + 8 * u * s - 8 * u);
   }
+  if (TINT[sky()]) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = TINT[sky()]; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over'; }
   dirty = moving;
 }
 function hat(c, kind, u) {
-  c.save(); c.translate(0, -7 * u);
+  c.save(); c.translate(0, -8 * u);
   if (kind === 'straw') { oval(c, 0, 0, 13 * u, 3.6 * u, '#dcb35c'); oval(c, 0, -3 * u, 7 * u, 5 * u, '#e9c677'); line(c, '#b5402c', 2 * u, -6.6 * u, -1.6 * u, 6.6 * u, -1.6 * u); }
   else if (kind === 'crown') { c.fillStyle = '#f0b92d'; c.beginPath(); [[-8, 1], [-9, -9], [-4, -4], [0, -11], [4, -4], [9, -9], [8, 1]].forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * u, y * u)); c.closePath(); c.fill(); oval(c, 0, -2 * u, 1.8 * u, 1.8 * u, '#c23a5a'); }
   else { const col = { cone: '#ee6a22', party: '#d64c8a', wizard: '#4b3f94' }[kind], h = kind === 'wizard' ? 22 : 16; oval(c, 0, 1 * u, (kind === 'party' ? 7 : 11) * u, 3 * u, col); c.fillStyle = col; c.beginPath(); c.moveTo(-7 * u, u); c.lineTo(kind === 'wizard' ? 4 * u : 0, -h * u); c.lineTo(7 * u, u); c.fill(); if (kind === 'cone') { line(c, '#fff', 2.6 * u, -4 * u, -5 * u, 4 * u, -5 * u); } if (kind === 'party') oval(c, 0, -h * u, 2.8 * u, 2.8 * u, '#ffe27a'); if (kind === 'wizard') { oval(c, -1 * u, -6 * u, 1.6 * u, 1.6 * u, '#ffe27a'); oval(c, 2 * u, -12 * u, 1.2 * u, 1.2 * u, '#ffe27a'); } }
@@ -74,58 +178,74 @@ function hat(c, kind, u) {
 }
 function drawDrone(c, x, y, u, now, wear, small) {
   const spin = Math.abs(Math.sin(now / 28));
-  for (const [dx, dy] of [[-16, -5], [16, -5], [-19, 4], [19, 4]]) { line(c, '#4b4f55', 2.6 * u, x, y, x + dx * u, y + dy * u); oval(c, x + dx * u, y + dy * u - 3 * u, (4 + 6 * spin) * u, 2.1 * u, 'rgba(245,248,250,.82)'); oval(c, x + dx * u, y + dy * u - 2 * u, 2 * u, 1.8 * u, '#33373c'); }
-  oval(c, x, y + 1.6 * u, 12 * u, 7.6 * u, 'rgba(0,0,0,.28)'); oval(c, x, y, 12 * u, 7.6 * u, wear.paint || '#f2efe6'); oval(c, x, y + 2.4 * u, 6.4 * u, 3.6 * u, '#23303a'); oval(c, x + 2 * u, y + 1.6 * u, 1.7 * u, 1.3 * u, '#7fe0d2');
+  const arm = (dx, dy) => { line(c, '#39424a', 3.4 * u, x, y, x + dx * u, y + dy * u); oval(c, x + dx * u, y + (dy - 1) * u, 3.2 * u, 2.8 * u, '#2a3138'); oval(c, x + dx * u, y + (dy - 4) * u, 11.5 * u, 3.6 * u, 'rgba(240,248,252,.42)'); oval(c, x + dx * u, y + (dy - 4) * u, (4 + 7 * spin) * u, 1.7 * u, 'rgba(255,255,255,.9)'); };
+  arm(-19, -6); arm(19, -6);
+  line(c, '#39424a', 1.8 * u, x - 7 * u, y + 5 * u, x - 10 * u, y + 13 * u); line(c, '#39424a', 1.8 * u, x + 7 * u, y + 5 * u, x + 10 * u, y + 13 * u);
+  arm(-23, 5); arm(23, 5);
+  oval(c, x, y + 2.4 * u, 14.5 * u, 9.6 * u, '#28313a'); oval(c, x, y, 14.5 * u, 9.6 * u, wear.paint || '#f7f4ec'); oval(c, x - 3.5 * u, y - 4 * u, 7.5 * u, 3 * u, 'rgba(255,255,255,.5)', -.2);
+  oval(c, x, y + 2.8 * u, 7.6 * u, 5.4 * u, '#16202a'); oval(c, x, y + 2.8 * u, 4.6 * u, 3.8 * u, '#2bbfae'); oval(c, x + .4 * u, y + 3 * u, 2.2 * u, 2 * u, '#0c1a20'); oval(c, x - 1.6 * u, y + 1.4 * u, 1.5 * u, 1.2 * u, '#eafffb');
   if (wear.hat && !small) { c.save(); c.translate(x, y); hat(c, wear.hat, u); c.restore(); }
 }
-function icon(crop) { if (!PLANT[crop]) return null; if (icon[crop]) return icon[crop]; const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 48; x.translate(24, 37); PLANT[crop](x, 1.25, 1, true); return (icon[crop] = c.toDataURL()); }
+function icon(crop) { if (!PLANT[crop]) return null; if (icon[crop]) return icon[crop]; const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 96; x.translate(48, 78); PLANT[crop](x, 2.05, 1, true); return (icon[crop] = c.toDataURL()); }
 
 function paintBars(now) {
-  const n = bars.rows.length, max = Math.max(...bars.rows.flatMap(b => [Math.abs(b.v || 0), Math.abs(b.goal || 0)]), 1e-9), slot = Math.min(92, (W - 48) / n), bw = Math.min(46, slot * .62), base = H - 46 - FOOT, top = 82, x0 = W / 2 - slot * n / 2;
-  const dark = document.body.classList.contains('dark-sky'), ink = dark ? '#f3eee2' : '#14221c', dp = bars.rows.some(b => b.v !== undefined) ? bw * .24 : 0, mono = getComputedStyle(document.body).getPropertyValue('--mono') || 'monospace';
-  g.fillStyle = sky() === 'snow' ? '#dfe8ed' : '#8bb65c'; g.fillRect(0, base - dp * 1.4, W, H); g.font = `600 ${Math.max(10, Math.min(13, slot / 5.2))}px ${mono}`; g.textAlign = 'center';
+  const n = bars.rows.length, max = Math.max(...bars.rows.flatMap(b => [Math.abs(b.v || 0), Math.abs(b.goal || 0)]), 1e-9), slot = Math.min(92, (W - (W < 560 ? 20 : 48)) / n), bw = Math.min(46, slot * .62), base = H - 46 - FOOT, top = H < 230 ? 26 : 96, x0 = W / 2 - slot * n / 2;
+  const dark = document.body.classList.contains('dark-sky'), ink = dark ? '#f3eee2' : '#14221c', dp = bars.rows.some(b => b.v !== undefined) ? bw * .24 : 0, mono = getComputedStyle(document.body).getPropertyValue('--mono') || 'monospace', snow = sky() === 'snow';
+  const land = g.createLinearGradient(0, base - 20, 0, H); land.addColorStop(0, snow ? '#f4f8fa' : '#9ad46a'); land.addColorStop(1, snow ? '#cfdde6' : '#68a744'); g.fillStyle = land; g.fillRect(0, base - dp * 1.4, W, H); g.font = `600 ${Math.max(10, Math.min(13, slot / 5.2))}px ${mono}`; g.textAlign = 'center';
   bars.rows.forEach((b, i) => {
     const x = x0 + slot * (i + .5) - dp / 2, has = b.v !== undefined, t = !has ? 0 : calm ? 1 : ease(Math.max(0, Math.min(1, (now - bars.t - i * 45) / 620))), h = (base - top) * Math.abs(b.v || 0) / max * t, y = base - h;
     if (has) {
-      g.fillStyle = '#c98f1f'; g.beginPath(); g.moveTo(x + bw / 2, y); g.lineTo(x + bw / 2 + dp, y - dp * .6); g.lineTo(x + bw / 2 + dp, base - dp * .6); g.lineTo(x + bw / 2, base); g.fill();
-      g.fillStyle = '#f6d272'; g.beginPath(); g.moveTo(x - bw / 2, y); g.lineTo(x - bw / 2 + dp, y - dp * .6); g.lineTo(x + bw / 2 + dp, y - dp * .6); g.lineTo(x + bw / 2, y); g.fill();
-      g.fillStyle = '#e8b235'; g.fillRect(x - bw / 2, y, bw, h);
+      oval(g, x + dp, base, bw * .72, bw * .16, 'rgba(20,40,16,.25)'); face(g, '#bd7d17', x + bw / 2, y, x + bw / 2 + dp, y - dp * .6, x + bw / 2 + dp, base - dp * .6, x + bw / 2, base); face(g, '#ffe79a', x - bw / 2, y, x - bw / 2 + dp, y - dp * .6, x + bw / 2 + dp, y - dp * .6, x + bw / 2, y);
+      const f = g.createLinearGradient(0, y, 0, base); f.addColorStop(0, '#f8c946'); f.addColorStop(1, '#e09f25'); g.fillStyle = f; g.fillRect(x - bw / 2, y, bw, h);
     }
     let gy = null; if (b.goal !== undefined) { const gh = (base - top) * Math.abs(b.goal) / max; gy = base - gh; g.strokeStyle = ink; g.lineWidth = 1.6; g.setLineDash([5, 4]); g.strokeRect(x - bw / 2 - 2.5, gy - 2, bw + 5, gh + 2); g.setLineDash([]); }
     if (has ? t > .7 : gy !== null) { g.fillStyle = ink; g.fillText(short(has ? b.v : b.goal), x + dp / 2, Math.min(has ? y - dp : 1e9, gy === null ? 1e9 : gy - 2) - 5); }
-    g.fillStyle = sky() === 'snow' ? '#14221c' : '#10200f'; const im = pics[b.k]; if (im && slot > 34) g.drawImage(im, x + dp / 2 - 11, base + 1, 22, 22);
-    let s = String(b.k); while (s.length > 2 && g.measureText(s).width > slot - 3) s = s.slice(0, -1); g.fillText(s, x + dp / 2, base + (im && slot > 34 ? 33 : 17));
+    g.fillStyle = snow ? '#14221c' : '#10200f'; const im = pics[b.k]; if (im && slot > 34) g.drawImage(im, x + dp / 2 - 12, base - 1, 24, 24);
+    let s = String(b.k); while (s.length > 2 && g.measureText(s).width > slot - 3) s = s.slice(0, -1); g.fillText(s, x + dp / 2, base + (im && slot > 34 ? 37 : 17));
   });
 }
 const pics = {}; for (const k of Object.keys(PLANT)) { const im = new Image(); im.src = icon(k); pics[k] = im; }
 const short = v => Math.abs(v) >= 1e4 ? Math.round(v / 100) / 10 + 'k' : String(+(+v).toPrecision(4));
 
-function ring(x, y, u, colour, w, a) { dia(g, x, y, TW * .8); g.globalAlpha = a; g.lineWidth = w * u; g.strokeStyle = colour; g.stroke(); g.globalAlpha = 1; }
+// Sky, sun and hills only change with the size or the weather, so they're painted once.
+function backdrop() {
+  const key = [sky(), W, H, dpr].join(); if (key === backKey) return back; backKey = key; back = back || document.createElement('canvas'); back.width = cv.width; back.height = cv.height;
+  const c = back.getContext('2d'), k = sky(), [a, b] = SKY[k], gr = c.createLinearGradient(0, 0, 0, H * .75); c.setTransform(dpr, 0, 0, dpr, 0, 0); gr.addColorStop(0, a); gr.addColorStop(1, b); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+  const sx = W * .8, sy = H * (k === 'dusk' ? .42 : .3), r = Math.min(W, H) * .075, glow = c.createRadialGradient(sx, sy, r * .5, sx, sy, r * 6), light = { day: '255,250,214', dusk: '255,214,150', night: '200,216,255', snow: '255,255,255' }[k];
+  glow.addColorStop(0, `rgba(${light},.75)`); glow.addColorStop(1, `rgba(${light},0)`); c.fillStyle = glow; c.fillRect(0, 0, W, H); if (k !== 'snow') oval(c, sx, sy, r, r, { day: '#fff6cf', dusk: '#ffe0ac', night: '#eef2ff' }[k]);
+  if (k === 'night') { for (const [p, q, s] of [[-.3, -.2, .2], [.3, .25, .26], [.1, -.45, .13]]) oval(c, sx + r * p, sy + r * q, r * s, r * s, '#d0d8f2'); for (let i = 0; i < 70; i++) oval(c, luck(i) * W, luck(i + 500) * H * .55, .6 + luck(i + 40), .6 + luck(i + 40), `rgba(255,255,240,${.35 + luck(i + 70) * .6})`); }
+  HILLS[k].forEach((f, i) => { const y = H * (.5 + i * .13), m = H * .05, q = W < 560 ? 90 : 170; c.fillStyle = f; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, y + Math.sin(x / (q - i * 18) + i * 2.1) * m + Math.sin(x / (q * .37) + i) * m * .3); c.lineTo(W, H); c.fill(); });
+  return back;
+}
+function cloud(x, y, k, a) { g.globalAlpha = a; for (const [dx, dy, r] of [[-22, 3, 13], [-7, -5, 17], [12, -2, 15], [27, 4, 11]]) oval(g, x + dx * k, y + dy * k, r * k, r * .72 * k, '#fff'); g.globalAlpha = 1; }
+
 function frame(now) {
   requestAnimationFrame(frame); if (document.hidden || !W || (!flight && !bits.length && !dirty && now - (frame.last || 0) < 32)) return; frame.last = now;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); const [a, b] = SKY[sky()], gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  if (sky() === 'night') for (let i = 0; i < 40; i++) oval(g, (i * 97.3) % W, (i * 53.7) % (H * .6), 1, 1, 'rgba(255,255,240,.7)');
-  const u = TW / 60, wear = S ? S.wear : {}, bob = calm ? 0 : Math.sin(now / 420) * 3 * u; let dx, dy;
-  if (scene === 'bars') { paintBars(now); dx = W / 2 + Math.sin(now / 1500) * W * .16 * (calm ? 0 : 1); dy = 40 + bob; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(backdrop(), 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const k = sky(), u = TW / 60, wear = S ? S.wear : {}, bob = calm ? 0 : Math.sin(now / 420) * 3 * u; let dx, dy;
+  if (k !== 'night') for (let i = 0; i < 4; i++) { const s = (.55 + luck(i + 3) * .6) * Math.min(1.1, W / 620), span = W + 140 * s; cloud(((luck(i + 11) * span + (calm ? 0 : now / (130 + i * 45))) % span) - 70 * s, H * (.12 + i * .075), s, k === 'dusk' ? .28 : .72); }
+  if (scene === 'bars') { paintBars(now); dx = W / 2 + Math.sin(now / 1500) * W * .16 * (calm ? 0 : 1); dy = 58 + bob; }
   else {
     if (flight) step(now);
     if (dirty) paintField(now);
     if (scene === 'boards') g.globalAlpha = .45; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
-    if (scene === 'field' && goal && !Object.keys(marks).length && farm) { const beat = calm ? 1 : .82 + .18 * Math.sin(now / 380); for (const p of farm.plots) if (goal.has(p.plot_id)) { const [x, y] = at(p.x, p.y); ring(x, y, u, '#5a3a06', 5, .5); ring(x, y, u, '#ffd23e', 3, beat); } }
-    const [sx, sy] = at(drone.x, drone.y); oval(g, sx, sy, 13 * u, 6 * u, 'rgba(0,0,0,.24)'); dx = sx; dy = sy - 44 * u + bob;
+    // a glint runs across the tiles you're aiming for
+    if (!calm && scene === 'field' && goal && !spot && farm && !Object.keys(marks).length) for (const p of farm.plots) if (goal.has(p.plot_id)) { const v = Math.sin((p.x + p.y) * .42 - now / 520); if (v > .45) { const [x, y] = at(p.x, p.y); dia(g, x, y, TW * .75); g.fillStyle = `rgba(255,236,150,${((v - .45) * .55).toFixed(2)})`; g.fill(); } }
+    const [sx, sy] = at(drone.x, drone.y), big = Math.max(u, .62); oval(g, sx, sy, 17 * big, 7.5 * big, 'rgba(0,0,0,.28)'); dx = sx; dy = sy - 50 * big + bob;
+    if (flight) { const gr = g.createLinearGradient(0, dy, 0, sy); gr.addColorStop(0, 'rgba(160,255,240,.55)'); gr.addColorStop(1, 'rgba(160,255,240,.1)'); g.fillStyle = gr; g.beginPath(); g.moveTo(dx - 5 * big, dy + 5 * big); g.lineTo(dx + 5 * big, dy + 5 * big); g.lineTo(sx + 26 * u, sy); g.lineTo(sx, sy + 13 * u); g.lineTo(sx - 26 * u, sy); g.fill(); }
     if (S && scene === 'field') { const crew = S.worlds.filter(w => w.levels[w.levels.length - 1].stars).length; for (let i = 0; i < crew; i++) { const t = calm ? i * .7 : now / 5200 + i * .7854, [hx, hy] = at(5.5 + Math.cos(t) * 7.4, 4.5 + Math.sin(t) * 6.4); drawDrone(g, hx, hy - 30 * u, u * .5, now + i * 40, { paint: ['#e8b21e', '#d9482b', '#3f7fc4', '#7a9a4a'][i % 4] }, true); } }
   }
-  if (scene !== 'boards') drawDrone(g, dx, dy, u * 1.12, now, wear);
-  if (sky() === 'snow' && !calm) for (let i = 0; i < 46; i++) oval(g, (i * 71 + Math.sin(now / 1400 + i) * 14) % W, (i * 43 + now / 38) % H, 1.6, 1.6, 'rgba(255,255,255,.95)');
-  bits = bits.filter(p => now - p.t < 900); for (const p of bits) { const t = (now - p.t) / 900; g.globalAlpha = 1 - t; oval(g, p.x + p.vx * t, p.y + p.vy * t + 90 * t * t, 3.4, 3.4, p.f); g.globalAlpha = 1; }
+  if (scene !== 'boards') { drone.tilt += ((flight ? flight.lean || 0 : 0) - drone.tilt) * .2; g.save(); g.translate(dx, dy); g.rotate(drone.tilt); drawDrone(g, 0, 0, Math.max(u, .62) * 1.1, now, wear); g.restore(); }
+  if (k === 'snow' && !calm) for (let i = 0; i < 46; i++) oval(g, (i * 71 + Math.sin(now / 1400 + i) * 14) % W, (i * 43 + now / 38) % H, 1.8, 1.8, 'rgba(255,255,255,.95)');
+  bits = bits.filter(p => now - p.t < 1100); for (const p of bits) { const t = (now - p.t) / 1100; g.save(); g.globalAlpha = 1 - t * t; g.translate(p.x + p.vx * t, p.y + p.vy * t + 130 * t * t); g.rotate(p.r + t * 9 * (p.r - 3)); g.fillStyle = p.f; g.fillRect(-4, -2.5, 8, 5); g.restore(); }
 }
 function step(now) {
   const f = flight, e = Math.max(0, (now - f.t) / f.per), i = Math.floor(e);
   while (f.done < Math.min(i + 1, f.stops.length) && (e - f.done >= .55 || f.done < i)) { const s = f.stops[f.done++]; marks[s.id] = { kind: s.kind, t: now }; dirty = true; Sound.play(s.kind === 'bad' ? 'wrong' : 'harvest', f.done / f.stops.length); }
   if (i >= f.stops.length) { for (const id of f.missing) marks[id] = { kind: 'missed', t: now }; dirty = true; flight = null; if (f.ok) cheer(); const then = landed; landed = null; if (then) then(); return; }
-  const to = f.stops[i], from = i ? f.stops[i - 1] : f.from, t = Math.min(1, (e - i) / .55), k = t * t * (3 - 2 * t); drone.x = from.x + (to.x - from.x) * k; drone.y = from.y + (to.y - from.y) * k;
+  const to = f.stops[i], from = i ? f.stops[i - 1] : f.from, t = Math.min(1, (e - i) / .55), k = t * t * (3 - 2 * t); f.lean = Math.max(-.3, Math.min(.3, ((to.x - from.x) - (to.y - from.y)) * .06)); drone.x = from.x + (to.x - from.x) * k; drone.y = from.y + (to.y - from.y) * k;
 }
-function cheer() { if (calm) return; for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, v = 60 + Math.random() * 130; bits.push({ x: W / 2, y: H * .4, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, f: ['#fbc92f', '#ef7d2d', '#5fa052', '#dd3f2c', '#fff3c4'][i % 5], t: performance.now() }); } }
+function cheer() { if (calm) return; for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, v = 70 + Math.random() * 190; bits.push({ x: W / 2, y: H * .4, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, r: Math.random() * 6, f: ['#fbc92f', '#ef7d2d', '#5fa052', '#dd3f2c', '#fff3c4'][i % 5], t: performance.now() }); } }
 function rest() { scene = 'field'; marks = {}; flight = null; landed = null; bars = null; spot = null; dirty = true; }
 
 const month = k => k.every(x => /^\d{4}-\d\d-01$/.test(x)) ? k.map(x => 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+x.slice(5, 7) - 1]) : k;

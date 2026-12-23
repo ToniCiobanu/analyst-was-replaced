@@ -1,18 +1,52 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; background: var(--vscode-editor-background); color: var(--vscode-foreground); font: 13.5px/1.5 var(--vscode-font-family); overflow: hidden; }
-.left { flex: 0 0 var(--left, 36%); min-width: 0; display: flex; flex-direction: column; }
-header { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--vscode-panel-border); }
-header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-button { font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
-.reset { color: var(--vscode-descriptionForeground); } .reset:hover { background: var(--vscode-list-hoverBackground); }
-.fly { background: var(--vscode-button-background); color: var(--vscode-button-foreground); } .fly:hover { background: var(--vscode-button-hoverBackground); }
-button:focus-visible, .split:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 1px; }
-.editor { flex: 1; min-height: 0; }
+body { display: flex; background: var(--vscode-editor-background); color: var(--vscode-foreground); font: 14px/1.5 var(--vscode-font-family); overflow: hidden; }
+[hidden] { display: none !important; }
+.left { flex: 0 0 var(--left, 36%); min-width: 0; min-height: 0; display: grid; grid-template: "name reset fly" auto "code code code" minmax(0, 1fr) "keys keys keys" auto / minmax(0, 1fr) auto auto; align-items: center; column-gap: 6px; }
+.name { grid-area: name; padding-left: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14.5px/1.3 var(--round); }
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 9px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.reset { grid-area: reset; color: var(--vscode-descriptionForeground); font-weight: 600; } .reset:hover { background: var(--vscode-list-hoverBackground); }
+.fly { grid-area: fly; margin: 8px 12px 10px 0; min-height: 36px; padding: 6px 16px; font: 700 14.5px/1.3 var(--round); background: var(--vscode-button-background); color: var(--vscode-button-foreground); box-shadow: 0 3px 0 color-mix(in srgb, var(--vscode-button-background) 65%, #000); transition: transform .08s, box-shadow .08s; }
+.fly:hover { background: var(--vscode-button-hoverBackground); } .fly:active { transform: translateY(3px); box-shadow: none; }
+button:focus-visible, .split:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.editor { grid-area: code; align-self: stretch; min-width: 0; min-height: 0; border-top: 1px solid var(--vscode-panel-border); }
 .split { flex: 0 0 5px; cursor: col-resize; background: var(--vscode-panel-border); touch-action: none; }
 .split:hover { background: var(--vscode-focusBorder); }
 iframe { flex: 1; min-width: 0; min-height: 0; border: 0; }
 body.dragging iframe { pointer-events: none; } body.dragging { cursor: col-resize; user-select: none; }
 .count { opacity: .6; font-style: italic; margin-left: 2.5em; }
-.say { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); margin: 0; padding: 9px 14px; border-radius: 5px; background: #14221c; color: #f3eee2; z-index: 20; }
-@media (max-width: 760px) { body { flex-direction: column; } .left { flex: 0 0 38%; min-height: 0; overflow: hidden; } .split { display: none; } }
+.say { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); margin: 0; padding: 10px 16px; border-radius: 10px; background: #14221c; color: #f3eee2; z-index: 20; }
+.places { display: none; }
+
+/* The editor for touch screens (touch.js): a real text box, with the coloured copy drawn behind it. */
+.pad { position: relative; height: 100%; overflow: hidden; background: var(--vscode-input-background); }
+.pad pre, .pad textarea { margin: 0; padding: 10px 14px; border: 0; width: 100%; font: 16px/24px ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; font-variant-ligatures: none; }
+.pad pre { height: 100%; overflow: hidden; color: var(--vscode-foreground); pointer-events: none; }
+.pad textarea { position: absolute; inset: 0; height: 100%; resize: none; outline: none; border-radius: 0; background: none; color: transparent; caret-color: var(--vscode-foreground); overflow: auto; scrollbar-width: none; } .pad textarea::-webkit-scrollbar { display: none; }
+.pad textarea::selection { background: color-mix(in srgb, var(--vscode-button-background) 35%, transparent); }
+.pad .k { color: var(--kw); font-weight: 400; } .pad .s { color: var(--str); } .pad .n { color: var(--num); } .pad .c { color: var(--com); }
+.pad .oops { background: color-mix(in srgb, #dc3c3d 26%, transparent); border-radius: 3px; }
+.keys { grid-area: keys; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; background: var(--vscode-editorWidget-background); border-top: 1px solid var(--vscode-panel-border); } .keys::-webkit-scrollbar { display: none; }
+.keys button { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--vscode-panel-border); background: var(--vscode-input-background); font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.keys button:active { background: var(--vscode-list-hoverBackground); } .keys .word { border-color: var(--vscode-button-background); }
+@media (pointer: coarse) { .fly, .reset { min-height: 44px; } }
+
+/* Phones: the farm on top, your code within reach of your thumbs, and the places along the bottom. */
+@media (max-width: 760px) {
+  body { flex-direction: column; position: fixed; inset: 0 0 auto; width: 100%; height: var(--tall, 100dvh); padding-top: env(safe-area-inset-top); }
+  .split { display: none; } iframe { order: 1; }
+  .left { order: 2; flex: 0 0 auto; grid-template-rows: auto auto auto; border-top: 1px solid var(--vscode-panel-border); box-shadow: 0 -6px 18px rgba(10,30,15,.1); z-index: 1; }
+  .name { font-size: 13.5px; padding-left: 14px; } .fly { margin: 6px 10px 8px 0; }
+  .editor { height: clamp(68px, var(--lines, 116px), 116px); } body:not(.typing) .keys { display: none; }
+  .places { order: 3; display: flex; padding: 0 4px env(safe-area-inset-bottom); border-top: 1px solid var(--vscode-panel-border); }
+  .places button { position: relative; flex: 1; display: grid; justify-items: center; gap: 1px; min-height: 54px; padding: 6px 0 5px; font: 600 11.5px/1.3 var(--round); color: var(--vscode-descriptionForeground); }
+  .places svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .places [aria-current] { color: var(--vscode-button-background); } .places [aria-current] svg { stroke-width: 2.4; }
+  .places .weedy::after { content: ""; position: absolute; top: 7px; left: calc(50% + 10px); width: 9px; height: 9px; border-radius: 50%; background: #e3a72f; }
+  body.away .left { display: none; }
+  /* The keyboard is up: keep only the farm, the code, the keys and Fly. */
+  body.typing :is(.name, .reset, .places) { display: none; }
+  body.typing .left { grid-template: "code code" auto "keys fly" auto / minmax(0, 1fr) auto; column-gap: 0; }
+  body.typing .editor { height: clamp(68px, var(--lines, 116px), max(116px, calc(var(--tall, 100dvh) * .34))); border-top: 0; }
+  body.typing .keys { border: 0; } body.typing .fly { margin: 0 8px; min-height: 42px; } body.typing .fly span { display: none; } body.typing .left { background: var(--vscode-editorWidget-background); padding-bottom: 4px; }
+}

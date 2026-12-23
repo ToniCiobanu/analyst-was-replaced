@@ -29,6 +29,10 @@ The first worlds are all SQL, so you can add R and Python later.
 node .farm/web/server.js
 ```
 
+![On a phone: the farm on top, your code below it, and a row of code keys above the keyboard.](.farm/look-phone.png)
+
+It works on phones too, with a row of code keys above the keyboard.
+
 Open http://localhost:8790 and paste the key from `.farm/web/key`, which is made the first time you run it.
 
 **Keep that key private.** The game runs any code typed into it, so anyone with the key can run code on your computer. It only listens on your own machine. Don't put it on the public internet.

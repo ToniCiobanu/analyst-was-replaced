@@ -28,4 +28,6 @@ Run these from the game folder:
 | Turn it off for good | `systemctl --user disable --now analyst-farm` |
 | See the key it asks for | `cat .farm/web/key` |
 
+Phones and tablets get their own code editor, in `web/touch.js`. Computers get Monaco, in `web/vs/`.
+
 It runs any code typed into it, so it only listens on this machine and needs the key. To change the key, delete `web/key` and restart.
